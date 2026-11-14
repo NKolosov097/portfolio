@@ -2,6 +2,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { WinterPerformanceStatus } from '../../helpers/winterPerformance'
 import { SantaFlight } from './SantaFlight'
 
 const mocked = vi.hoisted(() => ({
@@ -11,6 +12,33 @@ const mocked = vi.hoisted(() => ({
   seek: vi.fn(),
   run: vi.fn(),
   dispose: vi.fn(),
+  retire: vi.fn(),
+  status: 'allowed' as WinterPerformanceStatus,
+  listeners: new Set<VoidFunction>(),
+  reset: vi.fn(),
+  record: vi.fn(),
+  block: vi.fn(),
+}))
+
+vi.mock('../../helpers/winterPerformance', () => ({
+  winterPerformance: {
+    get status() {
+      return mocked.status
+    },
+    subscribe: (listener: VoidFunction) => {
+      mocked.listeners.add(listener)
+      return () => {
+        mocked.listeners.delete(listener)
+      }
+    },
+    resetSamples: mocked.reset,
+    recordMainFrame: mocked.record,
+    block: mocked.block.mockImplementation(() => {
+      if (mocked.status === 'blocked') return
+      mocked.status = 'blocked'
+      for (const listener of mocked.listeners) listener()
+    }),
+  },
 }))
 
 vi.mock('@/helpers/idleCallback', () => ({
@@ -28,6 +56,7 @@ vi.mock('./santaController', () => {
       seek: mocked.seek,
       setRunning: mocked.run,
       dispose: mocked.dispose,
+      retire: mocked.retire,
     })),
   }
 })
@@ -36,6 +65,8 @@ let intersection: ((visible: boolean) => void) | null = null
 let root: Root
 let section: HTMLElement
 let hidden = false
+let frames: Map<number, FrameRequestCallback>
+let nextFrame = 0
 const motion = Object.assign(new EventTarget(), { matches: false })
 
 /** Allow deterministic observer delivery without observing the portal itself. */
@@ -60,6 +91,22 @@ async function flush(): Promise<void> {
 }
 
 beforeEach(async () => {
+  mocked.status = 'allowed'
+  mocked.listeners.clear()
+  frames = new Map()
+  vi.stubGlobal('Worker', class {})
+  Object.defineProperty(HTMLCanvasElement.prototype, 'transferControlToOffscreen', {
+    configurable: true,
+    value: vi.fn(),
+  })
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    const id = ++nextFrame
+    frames.set(id, callback)
+    return id
+  })
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+    frames.delete(id)
+  })
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('IntersectionObserver', Observer)
   vi.stubGlobal('matchMedia', () => motion)
@@ -79,6 +126,7 @@ afterEach(async () => {
     root.unmount()
   })
   section.remove()
+  delete (HTMLCanvasElement.prototype as Partial<HTMLCanvasElement>).transferControlToOffscreen
   vi.unstubAllGlobals()
 })
 
@@ -173,6 +221,99 @@ describe('Santa lifecycle eligibility', () => {
     ).toBe('unavailable')
   })
 
+  it('requires current healthy admission before controller creation and preserves an existing renderer when pending', async () => {
+    mocked.status = 'pending'
+    intersection?.(true)
+    mocked.idle?.()
+    await flush()
+    expect(mocked.create).not.toHaveBeenCalled()
+    expect(frames.size).toBe(1)
+    mocked.status = 'allowed'
+    for (const listener of mocked.listeners) listener()
+    await flush()
+    expect(mocked.create).toHaveBeenCalledOnce()
+    expect(mocked.create).toHaveBeenLastCalledWith(expect.any(HTMLDivElement), null, mocked.block)
+    mocked.status = 'pending'
+    for (const listener of mocked.listeners) listener()
+    expect(mocked.dispose).not.toHaveBeenCalled()
+    expect(mocked.retire).not.toHaveBeenCalled()
+    expect(mocked.run).toHaveBeenLastCalledWith(true)
+  })
+
+  it('retires a visible pass after a block without hiding its host and stops the main sampler', async () => {
+    intersection?.(true)
+    mocked.idle?.()
+    await flush()
+    const host = document.querySelector<HTMLElement>('[data-testid="santa-flight"]')
+    mocked.block()
+    expect(mocked.retire).toHaveBeenCalledOnce()
+    expect(mocked.dispose).not.toHaveBeenCalled()
+    expect(host?.style.visibility).toBe('visible')
+    expect(mocked.run).toHaveBeenLastCalledWith(true)
+    expect(frames.size).toBe(0)
+    intersection?.(false)
+    expect(mocked.run).toHaveBeenLastCalledWith(false)
+    expect(host?.style.visibility).toBe('hidden')
+  })
+
+  it('keeps one sampler chain through synchronous notifications and resets inactive or resized evidence', async () => {
+    mocked.status = 'pending'
+    intersection?.(true)
+    mocked.idle?.()
+    expect(frames.size).toBe(1)
+    mocked.record.mockImplementationOnce(() => {
+      mocked.status = 'allowed'
+      for (const listener of mocked.listeners) listener()
+    })
+    const pending = [...frames.values()]
+    frames.clear()
+    for (const callback of pending) callback(1_000)
+    await flush()
+    expect(mocked.record).toHaveBeenLastCalledWith(1_000)
+    expect(frames.size).toBe(1)
+    const resets = mocked.reset.mock.calls.length
+    window.dispatchEvent(new Event('resize'))
+    expect(mocked.reset).toHaveBeenCalledTimes(resets + 1)
+    intersection?.(false)
+    expect(frames.size).toBe(0)
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(frames.size).toBe(0)
+    expect(mocked.block).not.toHaveBeenCalled()
+  })
+
+  it('rejects missing worker capabilities before importing a controller and keeps previews isolated', async () => {
+    vi.stubGlobal('Worker', undefined)
+    intersection?.(true)
+    mocked.idle?.()
+    await flush()
+    expect(mocked.create).not.toHaveBeenCalled()
+    expect(mocked.block).toHaveBeenCalledOnce()
+    const blocks = mocked.block.mock.calls.length
+    await act(async () => root.render(createElement(SantaFlight, { previewTime: -1 })))
+    intersection?.(true)
+    mocked.idle?.()
+    await flush()
+    expect(mocked.create).not.toHaveBeenCalled()
+    expect(mocked.block).toHaveBeenCalledTimes(blocks)
+    expect(
+      document.querySelector<HTMLElement>('[data-testid="santa-flight"]')?.dataset.status,
+    ).toBe('unavailable')
+  })
+
+  it('bypasses a blocked production gate for a worker preview without sampling or changing the block', async () => {
+    mocked.status = 'blocked'
+    await act(async () => root.render(createElement(SantaFlight, { previewTime: -1 })))
+    const resets = mocked.reset.mock.calls.length
+    intersection?.(true)
+    mocked.idle?.()
+    await flush()
+    expect(mocked.create).toHaveBeenLastCalledWith(expect.any(HTMLDivElement), -1, undefined)
+    expect(frames.size).toBe(0)
+    expect(mocked.status).toBe('blocked')
+    expect(mocked.reset).toHaveBeenCalledTimes(resets)
+    expect(mocked.block).not.toHaveBeenCalled()
+  })
+
   it('seeks preview changes without remounting the renderer', async () => {
     await act(async () => {
       root.render(createElement(SantaFlight, { previewTime: -1 }))
@@ -181,7 +322,7 @@ describe('Santa lifecycle eligibility', () => {
     mocked.idle?.()
     await flush()
     expect(mocked.create).toHaveBeenCalledOnce()
-    expect(mocked.create).toHaveBeenLastCalledWith(expect.any(HTMLDivElement), -1)
+    expect(mocked.create).toHaveBeenLastCalledWith(expect.any(HTMLDivElement), -1, undefined)
     const host = document.querySelector<HTMLElement>('[data-testid="santa-flight"]')
     expect(section.contains(host)).toBe(true)
     expect(host?.parentElement).not.toBe(document.body)

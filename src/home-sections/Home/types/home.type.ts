@@ -89,6 +89,8 @@ export interface ISparkleParticle {
   variantIndex: number
   /** 0-1 weight on the resting alpha while a newly seeded particle fades in; 1 once it is fully lit. */
   entryAlpha: number
+  /** 0-1 weight that fades surplus particles independently of their entrance. */
+  populationAlpha: number
   /** Milliseconds left before this particle begins its fade-in, which staggers an arriving field. */
   entryDelayMs: number
   /** Whether the particle was seeded above the field and is still falling into it, so it must not wrap. */
@@ -114,7 +116,11 @@ export interface ISparkleViewport {
 }
 
 export interface ISparkleTierConfig {
-  /** Hard ceiling on particles, whatever the field area suggests. */
+  /** Presentation ceiling, independent of the display refresh rate. */
+  maxFramesPerSecond: number
+  /** Whether particle and drawing work use the light motion path. */
+  isSimplifiedMotion: boolean
+  /** Desired steady-state ceiling; visible surplus particles remain until retirement completes. */
   maxParticleCount: number
   /** Highest device pixel ratio the backing store may use at this tier. */
   maxDevicePixelRatio: number
@@ -255,6 +261,8 @@ export interface ISparkleGovernorState {
   tier: ESparkleTier
   /** Most recent frame durations in milliseconds, oldest first, capped at the window size. */
   frameDurations: number[]
+  /** Actual drawn-frame gaps in the same bounded window. */
+  frameGaps: number[]
   /** Frames observed since the last tier change; gates upgrades. */
   framesSinceChange: number
 }
@@ -342,7 +350,15 @@ export const enum ESparkleWorkerInboundType {
 
 export const enum ESparkleWorkerOutboundType {
   ready = 'ready',
+  initialized = 'initialized',
+  performance = 'performance',
   tier = 'tier',
+}
+
+export interface ISparklePerformanceSample {
+  tier: ESparkleTier
+  frameMs: number
+  workMs: number
 }
 
 export type TSparkleWorkerInbound =
@@ -365,10 +381,14 @@ export type TSparkleWorkerInbound =
       config: ISparkleFieldConfig
       /** Whether this field replaces another one, which makes it arrive rather than simply exist. */
       isEntering: boolean
+      /** Explicit preset identity survives structured cloning. */
+      isSnow?: boolean
     }
   | {
       /** Reports a new field size after a resize. */
       type: ESparkleWorkerInboundType.viewport
+      /** Activity window used to reject queued reports from an older run. */
+      generation: number
       /** Field width in CSS pixels. */
       width: number
       /** Field height in CSS pixels. */
@@ -385,6 +405,8 @@ export type TSparkleWorkerInbound =
   | {
       /** Starts or stops the loop as visibility and intersection change. */
       type: ESparkleWorkerInboundType.run
+      /** Activity window used to reject queued reports from an older run. */
+      generation: number
       /** Whether the field should currently be animating. */
       isRunning: boolean
     }
@@ -398,6 +420,12 @@ export type TSparkleWorkerInbound =
     }
 
 export type TSparkleWorkerOutbound =
+  | { type: ESparkleWorkerOutboundType.initialized }
+  | {
+      type: ESparkleWorkerOutboundType.performance
+      sample: ISparklePerformanceSample
+      generation: number
+    }
   | {
       /** Signals that the worker booted, so the host may safely transfer the canvas. */
       type: ESparkleWorkerOutboundType.ready
@@ -405,6 +433,8 @@ export type TSparkleWorkerOutbound =
   | {
       /** Reports the tier the governor settled on, so the host can mirror it in the DOM. */
       type: ESparkleWorkerOutboundType.tier
+      /** Activity generation in which the decision was measured. */
+      generation: number
       /** Tier now in force. */
       tier: ESparkleTier
     }

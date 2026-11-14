@@ -12,6 +12,7 @@ import {
 } from '@/home-sections/Home/helpers/sparkleController'
 import { resolveInitialSparkleTier } from '@/home-sections/Home/helpers/sparkleGovernor'
 import { buildSparkleAtlas } from '@/home-sections/Home/helpers/sparkleSprites'
+import { winterPerformance } from '@/home-sections/Home/helpers/winterPerformance'
 import {
   canUseSparkleWorker,
   isSparkleWorkerMessage,
@@ -40,7 +41,7 @@ const COARSE_POINTER_QUERY = '(pointer: coarse)'
  * How long the worker may take to announce itself. A worker that fails while loading its own module
  * graph rejects inside its scope instead of raising `error`, so silence has to trigger the fallback.
  */
-const WORKER_HANDSHAKE_TIMEOUT_MS = 1500
+const WORKER_HANDSHAKE_TIMEOUT_MS = 1_500
 
 /** Reads the optional `navigator.deviceMemory` signal without assuming the browser exposes it. */
 const readDeviceMemory = (): number | undefined => {
@@ -93,9 +94,11 @@ interface IObserveSparkleFieldOptions {
   /** Returns the field's cached bounding box, or `null` once the element is gone. */
   readRect: () => DOMRect | null
   /** Invalidates the cached bounding box after anything that can have moved the field. */
-  markRectStale: () => void
+  markRectStale: VoidFunction
   /** Announces that the field has a size and may be faded in. */
-  onReady: () => void
+  onReady: VoidFunction
+  /** Clears current admission evidence when a field stops or changes size. */
+  resetSamples: VoidFunction
   /** Mirrors the loop's running state so the host can expose it in the DOM. */
   onRunningChange: (isRunning: boolean) => void
 }
@@ -104,8 +107,9 @@ interface IObserveSparkleFieldOptions {
  * Wires the DOM observers both transports need, leaving each transport to supply only what it does
  * with the resulting updates. Returns the teardown for everything it attached.
  */
-const observeSparkleField = (options: IObserveSparkleFieldOptions): (() => void) => {
+const observeSparkleField = (options: IObserveSparkleFieldOptions): VoidFunction => {
   const { field, sink } = options
+  let isIntersecting = false
 
   const resizeObserver = new ResizeObserver((entries) => {
     const entry = entries[0]
@@ -115,6 +119,7 @@ const observeSparkleField = (options: IObserveSparkleFieldOptions): (() => void)
     }
 
     options.markRectStale()
+    options.resetSamples()
     sink.setViewport(entry.contentRect.width, entry.contentRect.height, window.devicePixelRatio)
     options.onReady()
   })
@@ -129,13 +134,17 @@ const observeSparkleField = (options: IObserveSparkleFieldOptions): (() => void)
     }
 
     options.markRectStale()
-    options.onRunningChange(sink.setRunning(entry.isIntersecting && !document.hidden))
+    isIntersecting = entry.isIntersecting
+    if (!isIntersecting || document.hidden) options.resetSamples()
+    options.onRunningChange(sink.setRunning(isIntersecting && !document.hidden))
   })
 
   intersectionObserver.observe(field)
 
+  /** Visibility cannot resume a field that is still outside the viewport. */
   const onVisibilityChange = () => {
-    options.onRunningChange(sink.setRunning(!document.hidden))
+    options.resetSamples()
+    options.onRunningChange(sink.setRunning(isIntersecting && !document.hidden))
   }
 
   document.addEventListener('visibilitychange', onVisibilityChange)
@@ -196,16 +205,13 @@ interface ISparkleLayerProps {
 const SparkleLayer = ({ preset, isEntering, isLeaving }: ISparkleLayerProps) => {
   const fieldRef = useRef<HTMLDivElement | null>(null)
   const sinkRef = useRef<ISparkleFieldSink | null>(null)
-  const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const rectRef = useRef<DOMRect | null>(null)
   const isRectStaleRef = useRef(true)
 
   const [isReducedMotion, setIsReducedMotion] = useState(prefersReducedMotion)
-  const [isRunning, setIsRunning] = useState(false)
-  const [isReady, setIsReady] = useState(false)
   const [isWorkerEnabled, setIsWorkerEnabled] = useState(true)
-  const [canvasKey, setCanvasKey] = useState(0)
 
+  /** Caches field geometry until scrolling or resizing invalidates it. */
   const readFieldRect = useCallback((): DOMRect | null => {
     const field = fieldRef.current
 
@@ -221,10 +227,12 @@ const SparkleLayer = ({ preset, isEntering, isLeaving }: ISparkleLayerProps) => 
     return rectRef.current
   }, [])
 
+  /** Invalidates field geometry without reading layout in pointer handlers. */
   const markRectStale = useCallback(() => {
     isRectStaleRef.current = true
   }, [])
 
+  // OS changes rebuild the surface because an offscreen canvas cannot be reclaimed.
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
       return
@@ -283,13 +291,29 @@ const SparkleLayer = ({ preset, isEntering, isLeaving }: ISparkleLayerProps) => 
     }
   }, [preset, markRectStale])
 
+  // Each renderer owns a fresh surface because offscreen transfer and context creation are irreversible.
   useEffect(() => {
     const field = fieldRef.current
-    const canvas = canvasRef.current
 
-    if (!field || !canvas) {
+    if (!field) {
       return
     }
+
+    /** Publishes lifecycle state without triggering React updates from worker messages. */
+    const setIsReady = (ready: boolean): void => {
+      field.dataset.ready = String(ready)
+    }
+    /** Publishes actual loop ownership without a per-frame React subscription. */
+    const setIsRunning = (running: boolean): void => {
+      field.dataset.running = String(running)
+    }
+    setIsReady(false)
+    setIsRunning(false)
+
+    const canvas = document.createElement('canvas')
+    canvas.className = styles.canvas
+    if (field.dataset.leaving !== 'true') canvas.dataset.testid = 'home-sparkle-field'
+    field.append(canvas)
 
     const config = SPARKLE_FIELD_PRESETS[preset]
 
@@ -311,10 +335,35 @@ const SparkleLayer = ({ preset, isEntering, isLeaving }: ISparkleLayerProps) => 
       })
 
     const worker = isWorkerViable ? createSparkleWorker() : null
+    const isSnow = preset === ESparkleFieldPreset.snow
+
+    /** Only the current snow layer may update production admission evidence. */
+    const isCurrentSnow = (): boolean => isSnow && field.dataset.leaving !== 'true'
+    /** Resets only the active snow layer's measurements after activity changes. */
+    const resetSamples: VoidFunction = () => {
+      if (isCurrentSnow()) winterPerformance.resetSamples()
+    }
+    /** Mirrors tier changes and immediately denies Santa on the smallest snow budgets. */
+    const reportTier = (nextTier: ESparkleTier): void => {
+      field.dataset.tier = nextTier
+      field.dataset.motion = nextTier === ESparkleTier.static ? 'static' : 'animated'
+      if (
+        isCurrentSnow() &&
+        !isReducedMotion &&
+        (nextTier === ESparkleTier.low || nextTier === ESparkleTier.static)
+      )
+        winterPerformance.block()
+    }
+    resetSamples()
 
     if (worker) {
       /** Whether the surface has been handed over; `transferControlToOffscreen` cannot be undone. */
       let isTransferred = false
+      let isInitialized = false
+      let isDisposed = false
+      let isFailed = false
+      let generation = 0
+      let pendingViewport: { width: number; height: number; devicePixelRatio: number } | null = null
       /** Latest run request, replayed straight after the hand-off so an early one is not lost. */
       let isRunRequested = false
       /** Pending pointer flush, so at most one pointer message is posted per frame. */
@@ -324,8 +373,17 @@ const SparkleLayer = ({ preset, isEntering, isLeaving }: ISparkleLayerProps) => 
       /** Deadline by which the worker must have announced itself, cleared once it does. */
       let handshakeTimer: number | null = null
 
-      const postToWorker = (message: TSparkleWorkerInbound) => worker.postMessage(message)
+      /** Posting failures enter the same bounded static fallback as worker errors. */
+      const postToWorker = (message: TSparkleWorkerInbound): void => {
+        if (isDisposed || isFailed) return
+        try {
+          worker.postMessage(message)
+        } catch {
+          abandonWorker()
+        }
+      }
 
+      /** Clears the single startup deadline on acknowledgment or disposal. */
       const clearHandshakeTimer = () => {
         if (handshakeTimer !== null) {
           window.clearTimeout(handshakeTimer)
@@ -333,53 +391,104 @@ const SparkleLayer = ({ preset, isEntering, isLeaving }: ISparkleLayerProps) => 
         }
       }
 
+      /** Coalesces pointer input to one transport message per display callback. */
       const flushPointer = () => {
         pointerFrame = null
         postToWorker({ type: ESparkleWorkerInboundType.pointer, position: latestPointer })
       }
 
       const onWorkerMessage = (event: MessageEvent) => {
-        if (!isSparkleWorkerMessage(event.data)) {
+        if (isDisposed || isFailed || !isSparkleWorkerMessage(event.data)) {
           return
         }
 
         if (event.data.type === ESparkleWorkerOutboundType.ready && !isTransferred) {
           isTransferred = true
-          clearHandshakeTimer()
+          try {
+            const offscreen = canvas.transferControlToOffscreen()
+            const rect = field.getBoundingClientRect()
+            pendingViewport = null
 
-          const offscreen = canvas.transferControlToOffscreen()
-          const rect = field.getBoundingClientRect()
-
-          worker.postMessage(
-            {
-              type: ESparkleWorkerInboundType.init,
-              canvas: offscreen,
-              width: rect.width,
-              height: rect.height,
-              devicePixelRatio: window.devicePixelRatio,
-              tier: initialTier,
-              color: window.getComputedStyle(canvas).color,
-              config,
-              isEntering,
-            } satisfies TSparkleWorkerInbound,
-            [offscreen],
-          )
-
-          postToWorker({ type: ESparkleWorkerInboundType.run, isRunning: isRunRequested })
-          setIsReady(true)
+            worker.postMessage(
+              {
+                type: ESparkleWorkerInboundType.init,
+                canvas: offscreen,
+                width: rect.width,
+                height: rect.height,
+                devicePixelRatio: window.devicePixelRatio,
+                tier: initialTier,
+                color: window.getComputedStyle(canvas).color,
+                config,
+                isEntering,
+                isSnow,
+              } satisfies TSparkleWorkerInbound,
+              [offscreen],
+            )
+          } catch {
+            abandonWorker()
+          }
+          return
         }
+        if (
+          event.data.type === ESparkleWorkerOutboundType.initialized &&
+          isTransferred &&
+          !isInitialized
+        ) {
+          isInitialized = true
+          clearHandshakeTimer()
+          field.dataset.backend = 'worker'
+          reportTier(initialTier)
+          setIsReady(true)
+          if (pendingViewport)
+            postToWorker({
+              type: ESparkleWorkerInboundType.viewport,
+              ...pendingViewport,
+              generation: ++generation,
+            })
+          postToWorker({
+            type: ESparkleWorkerInboundType.run,
+            isRunning: isRunRequested,
+            generation: ++generation,
+          })
+          setIsRunning(isRunRequested && initialTier !== ESparkleTier.static)
+          if (field.dataset.leaving === 'true')
+            postToWorker({ type: ESparkleWorkerInboundType.exit })
+          return
+        }
+        if (!isInitialized) return
+        if (
+          (event.data.type === ESparkleWorkerOutboundType.tier ||
+            event.data.type === ESparkleWorkerOutboundType.performance) &&
+          event.data.generation !== generation
+        )
+          return
+        if (event.data.type === ESparkleWorkerOutboundType.tier) {
+          reportTier(event.data.tier)
+          if (event.data.tier === ESparkleTier.static) setIsRunning(false)
+        }
+        if (
+          event.data.type === ESparkleWorkerOutboundType.performance &&
+          isCurrentSnow() &&
+          isRunRequested &&
+          !document.hidden
+        )
+          winterPerformance.reportSnow(event.data.sample)
       }
 
+      /** Ends a failed worker once; React cleanup creates a fresh static canvas afterwards. */
       const abandonWorker = () => {
+        if (isDisposed || isFailed) return
+        isFailed = true
         clearHandshakeTimer()
         worker.removeEventListener('message', onWorkerMessage)
         worker.removeEventListener('error', onWorkerError)
+        worker.removeEventListener('messageerror', onWorkerError)
         worker.terminate()
-
-        if (isTransferred) {
-          setCanvasKey((current) => current + 1)
-        }
-
+        if (pointerFrame !== null) window.cancelAnimationFrame(pointerFrame)
+        pointerFrame = null
+        setIsReady(false)
+        setIsRunning(false)
+        reportTier(ESparkleTier.static)
         setIsWorkerEnabled(false)
       }
 
@@ -390,18 +499,20 @@ const SparkleLayer = ({ preset, isEntering, isLeaving }: ISparkleLayerProps) => 
 
       worker.addEventListener('message', onWorkerMessage)
       worker.addEventListener('error', onWorkerError)
+      worker.addEventListener('messageerror', onWorkerError)
 
       handshakeTimer = window.setTimeout(() => {
         handshakeTimer = null
 
-        if (!isTransferred) {
+        if (!isInitialized) {
           abandonWorker()
         }
       }, WORKER_HANDSHAKE_TIMEOUT_MS)
 
       const sink: ISparkleFieldSink = {
         setViewport: (width, height, devicePixelRatio) => {
-          if (!isTransferred) {
+          pendingViewport = { width, height, devicePixelRatio }
+          if (!isInitialized) {
             return
           }
 
@@ -410,19 +521,33 @@ const SparkleLayer = ({ preset, isEntering, isLeaving }: ISparkleLayerProps) => 
             width,
             height,
             devicePixelRatio,
+            generation: ++generation,
           })
         },
         setRunning: (isFieldRunning) => {
           isRunRequested = isFieldRunning
 
-          if (isTransferred) {
-            postToWorker({ type: ESparkleWorkerInboundType.run, isRunning: isFieldRunning })
+          if (isInitialized) {
+            postToWorker({
+              type: ESparkleWorkerInboundType.run,
+              isRunning: isFieldRunning,
+              generation: ++generation,
+            })
           }
 
-          return isFieldRunning
+          return (
+            isInitialized &&
+            !isFailed &&
+            isFieldRunning &&
+            field.dataset.tier !== ESparkleTier.static
+          )
         },
         setPointerTarget: (target) => {
-          if (!isTransferred) {
+          if (
+            !isInitialized ||
+            field.dataset.tier === ESparkleTier.low ||
+            field.dataset.tier === ESparkleTier.static
+          ) {
             return
           }
 
@@ -433,11 +558,12 @@ const SparkleLayer = ({ preset, isEntering, isLeaving }: ISparkleLayerProps) => 
           }
         },
         beginExit: () => {
-          if (isTransferred) {
+          if (isInitialized) {
             postToWorker({ type: ESparkleWorkerInboundType.exit })
           }
         },
         dispose: () => {
+          if (isDisposed) return
           clearHandshakeTimer()
 
           if (pointerFrame !== null) {
@@ -447,28 +573,46 @@ const SparkleLayer = ({ preset, isEntering, isLeaving }: ISparkleLayerProps) => 
 
           worker.removeEventListener('message', onWorkerMessage)
           worker.removeEventListener('error', onWorkerError)
-          postToWorker({ type: ESparkleWorkerInboundType.destroy })
-          worker.terminate()
+          worker.removeEventListener('messageerror', onWorkerError)
+          if (!isFailed) {
+            try {
+              worker.postMessage({ type: ESparkleWorkerInboundType.destroy })
+            } catch {
+              /* Worker is already being released. */
+            }
+            worker.terminate()
+          }
+          isDisposed = true
         },
       }
 
       sinkRef.current = sink
 
-      return observeSparkleField({
+      const stopObserving = observeSparkleField({
         field,
         sink,
         isPointerEnabled: !isReducedMotion,
         readRect: readFieldRect,
         markRectStale,
-        onReady: () => undefined,
+        onReady: markRectStale,
         onRunningChange: setIsRunning,
+        resetSamples,
       })
+
+      return () => {
+        resetSamples()
+        stopObserving()
+        sinkRef.current = null
+        canvas.remove()
+      }
     }
 
+    field.dataset.backend = 'main'
+    reportTier(ESparkleTier.static)
     const context = canvas.getContext('2d', { alpha: true, desynchronized: true })
 
     if (!context) {
-      return
+      return () => canvas.remove()
     }
 
     const controller: ISparkleController = createSparkleController({
@@ -488,9 +632,10 @@ const SparkleLayer = ({ preset, isEntering, isLeaving }: ISparkleLayerProps) => 
       },
       requestFrame: (callback) => window.requestAnimationFrame(callback),
       cancelFrame: (handle) => window.cancelAnimationFrame(handle),
-      initialTier,
+      initialTier: ESparkleTier.static,
       config,
-      isEntering,
+      isEntering: false,
+      isSnow,
     })
 
     const sink: ISparkleFieldSink = {
@@ -512,44 +657,52 @@ const SparkleLayer = ({ preset, isEntering, isLeaving }: ISparkleLayerProps) => 
 
     sinkRef.current = sink
 
-    return observeSparkleField({
+    const stopObserving = observeSparkleField({
       field,
       sink,
-      isPointerEnabled: !isReducedMotion,
+      isPointerEnabled: false,
       readRect: readFieldRect,
       markRectStale,
       onReady: () => setIsReady(true),
       onRunningChange: setIsRunning,
+      resetSamples,
     })
+
+    return () => {
+      resetSamples()
+      stopObserving()
+      sinkRef.current = null
+      canvas.remove()
+    }
   }, [preset, isEntering, isReducedMotion, isWorkerEnabled, markRectStale, readFieldRect])
 
   // Told once, the moment the appearance moved on: the loop stops wrapping particles back into the
   // frame, so a snowfall runs out through the bottom instead of seeding new flakes over the top.
   useEffect(() => {
+    const canvas = fieldRef.current?.querySelector('canvas')
+    if (canvas) {
+      if (isLeaving) delete canvas.dataset.testid
+      else canvas.dataset.testid = 'home-sparkle-field'
+    }
     if (isLeaving) {
+      if (preset === ESparkleFieldPreset.snow) winterPerformance.resetSamples()
       sinkRef.current?.beginExit()
     }
-  }, [isLeaving])
+  }, [isLeaving, preset])
 
   return (
     <div
       ref={fieldRef}
       className={styles.field}
       aria-hidden="true"
-      data-motion={isReducedMotion ? 'static' : 'animated'}
-      data-running={isRunning ? 'true' : 'false'}
-      data-ready={isReady ? 'true' : 'false'}
+      data-motion="static"
+      data-tier={ESparkleTier.static}
+      data-backend="main"
+      data-running="false"
+      data-ready="false"
       data-preset={preset}
       data-leaving={isLeaving ? 'true' : undefined}
-    >
-      {/* Only the live layer carries the selector, so a crossfade never exposes two fields to QA. */}
-      <canvas
-        key={canvasKey}
-        ref={canvasRef}
-        className={styles.canvas}
-        data-testid={isLeaving ? undefined : 'home-sparkle-field'}
-      />
-    </div>
+    />
   )
 }
 
@@ -559,7 +712,7 @@ interface ISparkleFieldProps {
 }
 
 /** How long the outgoing preset stays mounted, which has to outlast the longest departure. */
-const PRESET_CROSSFADE_MS = 4400
+const PRESET_CROSSFADE_MS = 4_400
 
 interface ISparkleLayerState {
   /** Preset the layer draws. */

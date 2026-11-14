@@ -92,7 +92,9 @@ test.describe('winter Santa flight', () => {
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await page.goto('/')
     const host = page.getByTestId('santa-flight')
-    await expect(host).toHaveAttribute('data-status', 'ready', { timeout: 30_000 })
+    await expect(host).toBeAttached()
+    // Production admission may deny Santa on a slow browser; shell input must remain available.
+    await page.waitForTimeout(3_000)
     expect(await host.evaluate((node) => node.parentElement === document.body)).toBe(true)
     await expect(host).toHaveCSS('position', 'fixed')
     await expect(host).toHaveCSS('z-index', '0')
@@ -100,38 +102,58 @@ test.describe('winter Santa flight', () => {
     await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
     await expect(host).toHaveCSS('visibility', 'hidden')
     await expect(host).toHaveAttribute('data-running', 'false')
+    await page.getByTestId('appearance-toggle-switch').focus()
+    await expect(page.getByTestId('appearance-toggle-switch')).toBeFocused()
     await page.evaluate(() => scrollTo(0, 0))
     await expect(host).toHaveCSS('visibility', 'visible')
     await page.getByTestId('appearance-toggle-switch').click()
     await expect(host).toHaveCount(0)
   })
-  test('uses the same model and canvas when worker rendering is unsupported', async ({ page }) => {
-    await page.addInitScript(() => {
-      Object.defineProperty(HTMLCanvasElement.prototype, 'transferControlToOffscreen', {
-        value: undefined,
-        configurable: true,
+  for (const failure of ['unsupported', 'constructor'] as const) {
+    test(`omits Santa without model requests after worker ${failure}`, async ({ page }) => {
+      await page.addInitScript((mode) => {
+        if (mode === 'unsupported') {
+          Object.defineProperty(HTMLCanvasElement.prototype, 'transferControlToOffscreen', {
+            value: undefined,
+            configurable: true,
+          })
+        } else {
+          Object.defineProperty(window, 'Worker', {
+            configurable: true,
+            value: class {
+              /** Reproduce a browser rejecting an otherwise supported worker constructor. */
+              constructor() {
+                throw new Error('Worker startup rejected')
+              }
+            },
+          })
+        }
+      }, failure)
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+      const errors: string[] = []
+      const workers: string[] = []
+      const models: string[] = []
+      page.on('pageerror', (error) => errors.push(error.message))
+      page.on('worker', (worker) => workers.push(worker.url()))
+      page.on('request', (request) => {
+        if (/natural-(deer|santa).*\.glb/i.test(request.url())) models.push(request.url())
       })
+      await page.goto('/santa-preview')
+      const host = page.getByTestId('santa-flight')
+      await expect(host).toHaveAttribute('data-status', 'unavailable')
+      await expect(host).toHaveAttribute('data-backend', 'unavailable')
+      await expect(host.locator('canvas')).toHaveCount(0)
+      await page.getByRole('button', { name: 'Near', exact: true }).click()
+      await expect(host.locator('canvas')).toHaveCount(0)
+      await page.getByRole('button', { name: 'Model', exact: true }).focus()
+      await page.keyboard.press('Enter')
+      await expect(page.getByRole('button', { name: 'Model', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      )
+      expect(workers).toEqual([])
+      expect(models).toEqual([])
+      expect(errors).toEqual([])
     })
-    await page.emulateMedia({ reducedMotion: 'no-preference' })
-    const errors: string[] = []
-    const workers: string[] = []
-    page.on('pageerror', (error) => errors.push(error.message))
-    page.on('worker', (worker) => workers.push(worker.url()))
-    await page.goto('/santa-preview')
-    const host = page.getByTestId('santa-flight')
-    await expect(host).toHaveAttribute('data-status', 'ready', { timeout: 30_000 })
-    await expect(host).toHaveAttribute('data-backend', 'main')
-    await expect(host).toHaveAttribute('data-phase', 'model')
-    const canvas = await host.locator('canvas').elementHandle()
-    await page.getByRole('button', { name: 'Near', exact: true }).click()
-    await expect(host).toHaveAttribute('data-phase', 'near')
-    await expect(host.locator('canvas')).toHaveCount(1)
-    expect(
-      await host.locator('canvas').evaluate((node, original) => node === original, canvas),
-    ).toBe(true)
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    await expect(host.locator('canvas')).toHaveCount(0)
-    expect(workers).toEqual([])
-    expect(errors).toEqual([])
-  })
+  }
 })

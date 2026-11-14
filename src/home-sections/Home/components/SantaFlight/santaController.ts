@@ -3,61 +3,47 @@ import {
   validSantaTime,
   type SantaInbound,
   type SantaRenderer,
-  type SantaScene,
-  type SantaSceneModule,
-  type SantaScheduler,
   type SantaState,
 } from './santaWorkerProtocol'
 
 export type { SantaRenderer } from './santaWorkerProtocol'
 
-/** Keep browser clocks outside the scene so the same scheduler contract works in a worker. */
-const scheduler: SantaScheduler = {
-  requestFrame: (callback) => requestAnimationFrame(callback),
-  cancelFrame: (handle) => cancelAnimationFrame(handle),
-  setTimer: (callback, delay) => window.setTimeout(callback, delay),
-  clearTimer: (handle) => window.clearTimeout(handle),
-  now: () => performance.now(),
-}
-
-/** Own one displayed canvas, preferring the worker and falling back once to the same scene. */
+/** Own one worker canvas and release unavailable backends without main-thread rendering. */
 export function createSantaController(
   container: HTMLDivElement,
   initialTime: number | null,
+  onPerformanceBlock?: VoidFunction,
 ): SantaRenderer {
-  const lifetime = new AbortController()
   let disposed = false
+  let unavailable = false
+  let retiring = false
+  let retired = false
+  let notified = false
   let running = false
   let previewTime = validSantaTime(initialTime) ? initialTime : null
   let width = Math.max(1, container.clientWidth)
   let height = Math.max(1, container.clientHeight)
   let devicePixelRatio = window.devicePixelRatio || 1
-  let canvas = makeCanvas()
+  const canvas = document.createElement('canvas')
+  canvas.setAttribute('aria-hidden', 'true')
+  canvas.style.width = `${width}px`
+  canvas.style.height = `${height}px`
+  canvas.style.display = 'block'
+  container.append(canvas)
   let worker: Worker | null = null
-  let transferred = false
   let initialized = false
   let ready = false
-  let fallback = false
-  let unavailable = false
-  let preparing = false
-  let prepared: Promise<SantaSceneModule> | null = null
-  let scene: SantaScene | null = null
   let helloTimer: number | null = null
   let startupTimer: number | null = null
   let startupStarted: number | null = null
   let remainingStartup = 20_000
   let teardownTimer: number | null = null
 
-  /** Keep CSS sizing on the UI thread; transferred canvas attributes belong to its renderer. */
-  function makeCanvas(): HTMLCanvasElement {
-    const next = document.createElement('canvas')
-    next.setAttribute('aria-hidden', 'true')
-    // Match the integer render viewport so fractional host bounds cannot resample the image.
-    next.style.width = `${width}px`
-    next.style.height = `${height}px`
-    next.style.display = 'block'
-    container.append(next)
-    return next
+  /** Notify production once; previews deliberately supply no shared performance callback. */
+  function block(): void {
+    if (notified) return
+    notified = true
+    onPerformanceBlock?.()
   }
 
   /** Write only changed lifecycle metadata, never frame-by-frame DOM state. */
@@ -67,30 +53,29 @@ export function createSantaController(
       if (next !== undefined && container.dataset[key] !== String(next))
         container.dataset[key] = String(next)
     }
-    if (value.status === 'unavailable') canvas.style.visibility = 'hidden'
   }
 
   /** Cancel startup deadlines while preserving the active-time budget. */
   function pauseDeadline(): void {
-    if (startupTimer !== null) scheduler.clearTimer(startupTimer)
+    if (startupTimer !== null) window.clearTimeout(startupTimer)
     if (startupStarted !== null)
-      remainingStartup = Math.max(0, remainingStartup - (scheduler.now() - startupStarted))
+      remainingStartup = Math.max(0, remainingStartup - (performance.now() - startupStarted))
     startupTimer = null
     startupStarted = null
   }
 
-  /** Apply the ready deadline only while the page actually asks the worker to render. */
+  /** Apply the readiness deadline only while the host actually asks for presentation. */
   function deadline(): void {
     pauseDeadline()
-    if (!disposed && initialized && !ready && running && !fallback) {
-      startupStarted = scheduler.now()
-      startupTimer = scheduler.setTimer(startFallback, remainingStartup)
+    if (!disposed && !unavailable && !retiring && initialized && !ready && running) {
+      startupStarted = performance.now()
+      startupTimer = window.setTimeout(fail, remainingStartup)
     }
   }
 
-  /** Remove all worker listeners before termination so queued failures cannot start another backend. */
+  /** Detach all listeners before terminating so queued failures cannot revive the backend. */
   function terminate(): void {
-    if (teardownTimer !== null) scheduler.clearTimer(teardownTimer)
+    if (teardownTimer !== null) window.clearTimeout(teardownTimer)
     teardownTimer = null
     if (!worker) return
     worker.removeEventListener('message', message)
@@ -100,105 +85,57 @@ export function createSantaController(
     worker = null
   }
 
-  /** Convert constructor, transfer and posting failures into the single main-thread attempt. */
+  /** Release all nonvisual host resources after any terminal worker outcome. */
+  function release(): void {
+    if (helloTimer !== null) window.clearTimeout(helloTimer)
+    helloTimer = null
+    pauseDeadline()
+    observer.disconnect()
+    terminate()
+  }
+
+  /** Never recover worker failure by importing models or drawing on the main thread. */
+  function fail(): void {
+    if (disposed || unavailable || retired) return
+    unavailable = true
+    running = false
+    release()
+    canvas.remove()
+    container.dataset.backend = 'unavailable'
+    state({ status: 'unavailable', running: false })
+    block()
+  }
+
+  /** Convert transport exceptions to the same terminal failure policy. */
   function post(value: SantaInbound, transfer: Transferable[] = []): void {
     try {
       worker?.postMessage(value, transfer)
     } catch {
-      startFallback()
+      fail()
     }
   }
 
-  /** Allocate the fallback only after prepared assets and a fresh eligibility check. */
-  function prepareMain(): void {
-    if (disposed || preparing || unavailable || scene) return
-    preparing = true
-    prepared ??= import('./santaRenderer').then(async (rendererModule) => {
-      if (!disposed) await rendererModule.prepareSantaAssets()
-      return rendererModule
-    })
-    void prepared
-      .then((rendererModule) => {
-        if (disposed || !running) return null
-        return rendererModule.createSantaScene({
-          canvas,
-          width,
-          height,
-          devicePixelRatio,
-          previewTime,
-          scheduler,
-          onState: state,
-          signal: lifetime.signal,
-        })
-      })
-      .then((created) => {
-        if (!created) return
-        if (disposed) {
-          created.dispose()
-          return
-        }
-        scene = created
-        scene.resize(width, height, devicePixelRatio)
-        scene.seek(previewTime)
-        scene.setRunning(running)
-        state({ status: 'ready', running })
-      })
-      .catch(() => {
-        if (!disposed) {
-          scene?.dispose()
-          scene = null
-          unavailable = true
-          state({ status: 'unavailable', running: false })
-        }
-      })
-      .finally(() => {
-        preparing = false
-      })
-  }
-
-  /** Replace a transferred canvas and attempt the shared main-thread scene exactly once. */
-  function startFallback(): void {
-    if (disposed || fallback) return
-    fallback = true
-    if (helloTimer !== null) scheduler.clearTimer(helloTimer)
-    helloTimer = null
-    pauseDeadline()
-    terminate()
-    if (transferred) {
-      canvas.remove()
-      canvas = makeCanvas()
-    }
-    container.dataset.backend = 'main'
-    void prepareMain()
-  }
-
-  /** Treat worker transport failures as a rendering failure, leaving the rest of the page usable. */
+  /** Mark worker transport failures handled without blocking the rest of the page. */
   function workerError(event: Event): void {
     event.preventDefault()
-    startFallback()
+    fail()
   }
 
-  /** Transfer only after the entry point proves it can respond, before loading Three or models. */
+  /** Accept only valid lifecycle replies from the currently owned worker. */
   function message(event: MessageEvent<unknown>): void {
     if (disposed) {
       if (isSantaOutbound(event.data) && event.data.type === 'disposed') terminate()
       return
     }
-    if (!isSantaOutbound(event.data)) {
-      startFallback()
-      return
-    }
+    if (unavailable || retired) return
+    if (!isSantaOutbound(event.data)) return fail()
     const value = event.data
     if (value.type === 'hello') {
-      if (initialized) {
-        startFallback()
-        return
-      }
-      if (helloTimer !== null) scheduler.clearTimer(helloTimer)
+      if (initialized || retiring) return fail()
+      if (helloTimer !== null) window.clearTimeout(helloTimer)
       helloTimer = null
       try {
         const offscreen = canvas.transferControlToOffscreen()
-        transferred = true
         initialized = true
         post(
           {
@@ -214,31 +151,34 @@ export function createSantaController(
         )
         deadline()
       } catch {
-        startFallback()
+        fail()
       }
     } else if (value.type === 'ready') {
-      if (!initialized) {
-        startFallback()
-        return
-      }
+      if (!initialized) return fail()
+      if (retiring) return
       ready = true
       pauseDeadline()
       state({ status: 'ready', running })
     } else if (value.type === 'state') {
-      if (!initialized) {
-        startFallback()
-        return
-      }
-      if (value.state.status === 'unavailable') startFallback()
-      else state({ ...value.state, running })
-    } else {
-      startFallback()
-    }
+      if (!initialized) return fail()
+      if (value.state.status === 'unavailable') return fail()
+      if (value.state.status === 'retiring' || value.state.status === 'retired') {
+        retiring = true
+        pauseDeadline()
+        if (value.state.status === 'retired') {
+          retired = true
+          running = false
+          release()
+        }
+        state({ ...value.state, running })
+        block()
+      } else if (!retiring || value.state.status === undefined) state({ ...value.state, running })
+    } else fail()
   }
 
-  /** Follow CSS viewport changes without reallocating the healthy canvas or restarting its timeline. */
+  /** Follow CSS viewport changes without reallocating the healthy transferred canvas. */
   function resize(): void {
-    if (disposed) return
+    if (disposed || unavailable || retired) return
     const nextWidth = Math.max(1, container.clientWidth)
     const nextHeight = Math.max(1, container.clientHeight)
     const nextRatio = window.devicePixelRatio || 1
@@ -248,8 +188,7 @@ export function createSantaController(
     devicePixelRatio = nextRatio
     canvas.style.width = `${width}px`
     canvas.style.height = `${height}px`
-    if (fallback) scene?.resize(width, height, devicePixelRatio)
-    else if (initialized) post({ type: 'resize', width, height, devicePixelRatio })
+    if (initialized) post({ type: 'resize', width, height, devicePixelRatio })
   }
 
   const observer = new ResizeObserver(resize)
@@ -263,46 +202,52 @@ export function createSantaController(
       worker.addEventListener('message', message)
       worker.addEventListener('error', workerError)
       worker.addEventListener('messageerror', workerError)
-      helloTimer = scheduler.setTimer(startFallback, 3_000)
+      helloTimer = window.setTimeout(fail, 3_000)
     } catch {
-      startFallback()
+      fail()
     }
-  } else startFallback()
+  } else fail()
 
   return {
-    /** Pause synchronously and preserve the latest eligibility through preparation and compilation. */
+    /** Preserve visibility controls while a visible retiring pass finishes its original route. */
     setRunning(value) {
-      if (disposed || running === value) return
+      if (disposed || unavailable || retired || running === value) return
       running = value
       state({ running: value })
-      if (fallback) {
-        scene?.setRunning(value)
-        if (value) void prepareMain()
-      } else {
-        if (initialized) post({ type: 'run', value })
-        deadline()
-      }
+      if (initialized) post({ type: 'run', value })
+      deadline()
     },
-    /** Retain the newest preview pose while the backend is still starting. */
+    /** Retain the newest preview pose until retirement makes the timeline terminal. */
     seek(seconds) {
-      if (disposed) return
+      if (disposed || unavailable || retiring) return
       previewTime = validSantaTime(seconds) ? seconds : null
-      if (fallback) scene?.seek(previewTime)
-      else if (initialized) post({ type: 'seek', seconds: previewTime })
+      if (initialized) post({ type: 'seek', seconds: previewTime })
     },
-    /** Release the main scene immediately and bound worker shutdown to one second. */
+    /** Retire once, cancelling unseen startup immediately rather than awaiting model preparation. */
+    retire() {
+      if (disposed || unavailable || retiring) return
+      retiring = true
+      pauseDeadline()
+      if (initialized) post({ type: 'retire' })
+      else {
+        retired = true
+        running = false
+        release()
+      }
+      if (!unavailable) state({ status: retired ? 'retired' : 'retiring', running })
+      block()
+    },
+    /** Bound cooperative worker shutdown while removing the host canvas immediately. */
     dispose() {
       if (disposed) return
       disposed = true
-      lifetime.abort()
       observer.disconnect()
-      if (helloTimer !== null) scheduler.clearTimer(helloTimer)
+      if (helloTimer !== null) window.clearTimeout(helloTimer)
       pauseDeadline()
-      scene?.dispose()
       if (worker) {
         try {
           worker.postMessage({ type: 'dispose' } satisfies SantaInbound)
-          teardownTimer = scheduler.setTimer(terminate, 1_000)
+          teardownTimer = window.setTimeout(terminate, 1_000)
         } catch {
           terminate()
         }

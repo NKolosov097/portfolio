@@ -193,14 +193,14 @@ describe('recordSparkleFrame', () => {
     expect(state.tier).toBe(ESparkleTier.high)
   })
 
-  it('ignores frames that carry no usable duration', () => {
+  it('accepts zero work while rejecting negative and nonfinite durations', () => {
     const state = createSparkleGovernorState(ESparkleTier.high)
 
     recordSparkleFrame(state, 0, SPARKLE_GOVERNOR_THRESHOLDS)
     recordSparkleFrame(state, -5, SPARKLE_GOVERNOR_THRESHOLDS)
     recordSparkleFrame(state, Number.NaN, SPARKLE_GOVERNOR_THRESHOLDS)
 
-    expect(state.frameDurations).toHaveLength(0)
+    expect(state.frameDurations).toEqual([0])
   })
 
   it('never lets the sampling window grow past its bound', () => {

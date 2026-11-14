@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createSantaController } from './santaController'
-import type { SantaRenderer, SantaScene } from './santaWorkerProtocol'
+import type { SantaRenderer } from './santaWorkerProtocol'
 
 const mocked = vi.hoisted(() => ({
   prepare: vi.fn<() => Promise<void>>(),
@@ -48,23 +48,13 @@ async function flush(): Promise<void> {
   for (let i = 0; i < 12; i += 1) await Promise.resolve()
 }
 
-/** Return the paused scene handle at the GPU boundary. */
-function scene(): SantaScene {
-  return {
-    resize: mocked.resize,
-    seek: mocked.seek,
-    setRunning: mocked.run,
-    dispose: mocked.dispose,
-  }
-}
-
 beforeEach(() => {
   vi.useFakeTimers()
   workers = []
   controller = null
   failConstructor = failPost = failTransfer = false
   mocked.prepare.mockResolvedValue(undefined)
-  mocked.create.mockResolvedValue(scene())
+  mocked.create.mockResolvedValue(null)
   vi.stubGlobal('Worker', FakeWorker)
   vi.stubGlobal(
     'ResizeObserver',
@@ -138,39 +128,42 @@ describe('Santa controller backend lifecycle', () => {
     'messageerror',
     'invalid',
     'hello-timeout',
-  ] as const)(
-    'falls back once after %s and replaces only a transferred canvas',
-    async (failure) => {
-      if (failure === 'unsupported') vi.stubGlobal('Worker', undefined)
-      if (failure === 'no-transfer')
-        Object.defineProperty(HTMLCanvasElement.prototype, 'transferControlToOffscreen', {
-          configurable: true,
-          value: undefined,
-        })
-      if (failure === 'constructor') failConstructor = true
-      if (failure === 'transfer') failTransfer = true
-      controller = createSantaController(host, -1)
-      const canvas = host.firstElementChild
-      controller.setRunning(true)
-      if (failure === 'post') failPost = true
-      if (['transfer', 'post'].includes(failure)) workers[0].reply({ type: 'hello' })
-      if (failure === 'error' || failure === 'messageerror')
-        workers[0].dispatchEvent(new Event(failure))
-      if (failure === 'invalid') workers[0].reply({ type: 'state', state: { running: 'yes' } })
-      if (failure === 'hello-timeout') vi.advanceTimersByTime(3_000)
-      await flush()
-      expect(host.dataset.backend).toBe('main')
-      expect(mocked.create).toHaveBeenCalledOnce()
-      expect(mocked.seek).toHaveBeenLastCalledWith(-1)
-      expect(host.childElementCount).toBe(1)
-      expect(host.firstElementChild === canvas).toBe(failure !== 'post')
-      workers[0]?.dispatchEvent(new Event('error'))
-      controller.setRunning(false)
-      controller.setRunning(true)
-      await flush()
-      expect(mocked.create).toHaveBeenCalledOnce()
-    },
-  )
+  ] as const)('stops without importing a renderer after %s', async (failure) => {
+    if (failure === 'unsupported') vi.stubGlobal('Worker', undefined)
+    if (failure === 'no-transfer')
+      Object.defineProperty(HTMLCanvasElement.prototype, 'transferControlToOffscreen', {
+        configurable: true,
+        value: undefined,
+      })
+    if (failure === 'constructor') failConstructor = true
+    if (failure === 'transfer') failTransfer = true
+    const blocked = vi.fn()
+    controller = createSantaController(host, -1, blocked)
+    controller.setRunning(true)
+    if (failure === 'post') failPost = true
+    if (['transfer', 'post'].includes(failure)) workers[0].reply({ type: 'hello' })
+    if (failure === 'error' || failure === 'messageerror')
+      workers[0].dispatchEvent(new Event(failure))
+    if (failure === 'invalid') workers[0].reply({ type: 'state', state: { running: 'yes' } })
+    if (failure === 'hello-timeout') vi.advanceTimersByTime(3_000)
+    await flush()
+    expect(host.dataset).toMatchObject({
+      backend: 'unavailable',
+      status: 'unavailable',
+      running: 'false',
+    })
+    expect(mocked.prepare).not.toHaveBeenCalled()
+    expect(mocked.create).not.toHaveBeenCalled()
+    expect(host.childElementCount).toBe(0)
+    expect(blocked).toHaveBeenCalledOnce()
+    workers[0]?.dispatchEvent(new Event('error'))
+    controller.setRunning(false)
+    controller.setRunning(true)
+    controller.seek(18)
+    controller.retire()
+    expect(blocked).toHaveBeenCalledOnce()
+    expect(workers[0]?.terminate.mock.calls.length ?? 1).toBe(1)
+  })
 
   it('counts only active startup time toward the ready deadline', async () => {
     controller = createSantaController(host, null)
@@ -185,113 +178,69 @@ describe('Santa controller backend lifecycle', () => {
     expect(host.dataset.backend).toBe('worker')
     vi.advanceTimersByTime(1)
     await flush()
-    expect(host.dataset.backend).toBe('main')
-  })
-
-  it.each(['pause', 'dispose'] as const)(
-    'does not allocate a main context after assets finish during %s',
-    async (loss) => {
-      vi.stubGlobal('Worker', undefined)
-      let finish: VoidFunction = vi.fn()
-      mocked.prepare.mockImplementationOnce(
-        () =>
-          new Promise<void>((resolve) => {
-            finish = resolve
-          }),
-      )
-      controller = createSantaController(host, -1)
-      controller.setRunning(true)
-      await flush()
-      if (loss === 'dispose') controller.dispose()
-      else controller.setRunning(false)
-      finish()
-      await flush()
-      expect(mocked.create).not.toHaveBeenCalled()
-      if (loss === 'pause') {
-        controller.seek(18)
-        controller.setRunning(true)
-        await flush()
-        expect(mocked.create).toHaveBeenCalledWith(expect.objectContaining({ previewTime: 18 }))
-        expect(mocked.prepare).toHaveBeenCalledOnce()
-      }
-    },
-  )
-
-  it('applies controls received during compile without drawing a hidden or stale pose', async () => {
-    vi.stubGlobal('Worker', undefined)
-    let finish: (value: SantaScene) => void = vi.fn()
-    mocked.create.mockImplementationOnce(
-      () =>
-        new Promise<SantaScene>((resolve) => {
-          finish = resolve
-        }),
-    )
-    controller = createSantaController(host, -1)
-    controller.setRunning(true)
-    await flush()
-    controller.seek(18)
-    controller.setRunning(false)
-    finish(scene())
-    await flush()
-    expect(mocked.seek).toHaveBeenLastCalledWith(18)
-    expect(mocked.run).toHaveBeenLastCalledWith(false)
-    controller.setRunning(true)
-    expect(mocked.run).toHaveBeenLastCalledWith(true)
-  })
-
-  it('never retries a failed main backend', async () => {
-    vi.stubGlobal('Worker', undefined)
-    mocked.create.mockRejectedValueOnce(new Error('No WebGL'))
-    controller = createSantaController(host, null)
-    controller.setRunning(true)
-    await flush()
     expect(host.dataset.status).toBe('unavailable')
-    controller.setRunning(false)
-    controller.setRunning(true)
-    await flush()
-    expect(mocked.create).toHaveBeenCalledOnce()
   })
 
-  it('disposes a main scene completed after controller teardown without publishing ready', async () => {
-    vi.stubGlobal('Worker', undefined)
-    let finish: (value: SantaScene) => void = vi.fn()
-    mocked.create.mockImplementationOnce(
-      () =>
-        new Promise<SantaScene>((resolve) => {
-          finish = resolve
-        }),
-    )
-    controller = createSantaController(host, -1)
-    controller.setRunning(true)
-    await flush()
-    expect(mocked.create).toHaveBeenCalledOnce()
-    const options = mocked.create.mock.lastCall?.[0]
-    if (!(options?.signal instanceof AbortSignal))
-      throw new Error('Expected a local cancellation signal')
-    expect(options.signal.aborted).toBe(false)
-    controller.dispose()
-    expect(options.signal.aborted).toBe(true)
-    finish(scene())
-    await flush()
-    expect(mocked.dispose).toHaveBeenCalledOnce()
-    expect(mocked.run).not.toHaveBeenCalled()
-    expect(host.dataset.status).toBe('loading')
-  })
-
-  it('terminates a ready worker before allocating fallback after a runtime transport error', async () => {
-    controller = createSantaController(host, -1)
+  it('requests retirement once, preserves running visibility controls and rejects terminal revival', () => {
+    const blocked = vi.fn()
+    controller = createSantaController(host, null, blocked)
     controller.setRunning(true)
     workers[0].reply({ type: 'hello' })
     workers[0].reply({ type: 'ready' })
     const canvas = host.firstElementChild
+    controller.retire()
+    controller.retire()
+    expect(workers[0].postMessage).toHaveBeenLastCalledWith({ type: 'retire' }, [])
+    expect(host.dataset).toMatchObject({ status: 'retiring', running: 'true' })
+    expect(host.firstElementChild).toBe(canvas)
+    expect(blocked).toHaveBeenCalledOnce()
+    controller.seek(18)
+    expect(workers[0].postMessage).toHaveBeenLastCalledWith({ type: 'retire' }, [])
+    controller.setRunning(false)
+    controller.setRunning(true)
+    expect(workers[0].postMessage).toHaveBeenLastCalledWith({ type: 'run', value: true }, [])
+    workers[0].reply({ type: 'state', state: { status: 'retiring' } })
+    workers[0].reply({ type: 'state', state: { status: 'retired' } })
+    expect(host.dataset).toMatchObject({ status: 'retired', running: 'false' })
+    expect(workers[0].terminate).toHaveBeenCalledOnce()
+    const messages = workers[0].postMessage.mock.calls.length
+    controller.setRunning(true)
+    controller.seek(null)
+    workers[0].reply({ type: 'ready' })
+    expect(workers[0].postMessage).toHaveBeenCalledTimes(messages)
+    expect(blocked).toHaveBeenCalledOnce()
+  })
+
+  it('retires unseen startup immediately and ignores a late handshake', () => {
+    const blocked = vi.fn()
+    controller = createSantaController(host, null, blocked)
+    controller.retire()
+    workers[0].reply({ type: 'hello' })
+    controller.setRunning(true)
+    expect(workers[0].postMessage).not.toHaveBeenCalled()
+    expect(workers[0].terminate).toHaveBeenCalledOnce()
+    expect(host.dataset.status).toBe('retired')
+    expect(blocked).toHaveBeenCalledOnce()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('reports worker-initiated overload and genuine runtime failure without importing a fallback', async () => {
+    const blocked = vi.fn()
+    controller = createSantaController(host, -1, blocked)
+    controller.setRunning(true)
+    workers[0].reply({ type: 'hello' })
+    workers[0].reply({ type: 'ready' })
+    workers[0].reply({ type: 'state', state: { status: 'retiring' } })
+    expect(blocked).toHaveBeenCalledOnce()
     const error = new Event('error', { cancelable: true })
     workers[0].dispatchEvent(error)
+    await flush()
     expect(error.defaultPrevented).toBe(true)
     expect(workers[0].terminate).toHaveBeenCalledOnce()
-    expect(host.firstElementChild).not.toBe(canvas)
-    await flush()
-    expect(mocked.create).toHaveBeenCalledOnce()
-    expect(host.childElementCount).toBe(1)
+    expect(host.dataset.status).toBe('unavailable')
+    expect(host.childElementCount).toBe(0)
+    expect(mocked.create).not.toHaveBeenCalled()
+    expect(blocked).toHaveBeenCalledOnce()
   })
 
   it.each(['ack', 'timeout', 'post-failure'] as const)('bounds shutdown with %s', (ending) => {

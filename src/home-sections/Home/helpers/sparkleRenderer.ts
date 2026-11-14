@@ -25,6 +25,7 @@ export const renderSparkleField = <TImage>(
   view: ISparkleViewport,
   config: ISparkleFieldConfig,
   influence: ISparkleInfluence,
+  isSimplifiedMotion = false,
 ): void => {
   const scale = view.devicePixelRatio
 
@@ -36,13 +37,18 @@ export const renderSparkleField = <TImage>(
   }
 
   for (const particle of particles) {
-    readSparkleInfluence(particle, pointer, config.influenceRadius, influence)
+    if (isSimplifiedMotion) {
+      influence.strength = influence.directionX = influence.directionY = 0
+    } else {
+      readSparkleInfluence(particle, pointer, config.influenceRadius, influence)
+    }
 
     const twinkle =
       1 - config.twinkleDepth + config.twinkleDepth * (Math.sin(particle.twinklePhase) * 0.5 + 0.5)
     const alpha = clampUnit(
       particle.opacity *
         particle.entryAlpha *
+        particle.populationAlpha *
         twinkle *
         (1 + influence.strength * config.opacityBoost),
     )

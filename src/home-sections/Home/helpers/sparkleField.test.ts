@@ -12,13 +12,14 @@ import {
   createSparklePointer,
   createSparkleWind,
   readSparkleInfluence,
+  readSparkleParticleMargin,
   refitSparkleParticles,
   resolveSparkleParticleCount,
 } from '@/home-sections/Home/helpers/sparkleField'
 import { ESparkleTier, ISparkleFieldConfig } from '@/home-sections/Home/types/home.type'
 
 /** Shared no-op wind for tests that exercise unrelated motion; zero value and zero magnitude target. */
-const NO_WIND = { value: 0, target: 0, retargetRemainingMs: 1000 }
+const NO_WIND = { value: 0, target: 0, retargetRemainingMs: 1_000 }
 
 /** Deterministic stand-in for `Math.random`, cycling through fixed draws so particles are reproducible. */
 const createSequenceRandom = (values: number[]): (() => number) => {
@@ -43,13 +44,13 @@ const createSizeOnlyRandom = (sizeDraw: number, restDraw: number): (() => number
 describe('resolveSparkleParticleCount', () => {
   it('derives the count from the field area', () => {
     const count = resolveSparkleParticleCount(
-      1200,
+      1_200,
       750,
       SPARKLE_TIERS[ESparkleTier.high],
       SPARKLE_FIELD_CONFIG,
     )
 
-    expect(count).toBe(Math.round((1200 * 750) / SPARKLE_FIELD_CONFIG.areaPerParticle))
+    expect(count).toBe(Math.round((1_200 * 750) / SPARKLE_FIELD_CONFIG.areaPerParticle))
   })
 
   it('never falls below the floor on a narrow viewport', () => {
@@ -65,8 +66,8 @@ describe('resolveSparkleParticleCount', () => {
 
   it('never exceeds the tier ceiling on a huge viewport', () => {
     const count = resolveSparkleParticleCount(
-      3840,
-      2160,
+      3_840,
+      2_160,
       SPARKLE_TIERS[ESparkleTier.low],
       SPARKLE_FIELD_CONFIG,
     )
@@ -240,7 +241,7 @@ describe('refitSparkleParticles', () => {
     refitSparkleParticles(
       particles,
       { width: 600, height: 400 },
-      1200,
+      1_200,
       400,
       4,
       SPARKLE_FIELD_CONFIG,
@@ -281,7 +282,7 @@ describe('clampSparkleFrameDelta', () => {
   })
 
   it('caps the jump produced by a backgrounded tab', () => {
-    expect(clampSparkleFrameDelta(9000, 50)).toBe(50)
+    expect(clampSparkleFrameDelta(9_000, 50)).toBe(50)
   })
 
   it('discards a non-positive or non-finite delta', () => {
@@ -292,7 +293,87 @@ describe('clampSparkleFrameDelta', () => {
   })
 })
 
+describe('readSparkleParticleMargin', () => {
+  it('covers rotated padding, full pointer size boost and depth displacement', () => {
+    const particle = createSparkleParticle(600, 400, SNOW_FIELD_CONFIG, () => 1)
+    const paddingFactor = 2
+    const margin = readSparkleParticleMargin(particle, SNOW_FIELD_CONFIG, paddingFactor)
+    const halfSprite = (particle.size * (1 + SNOW_FIELD_CONFIG.sizeBoost) * paddingFactor) / 2
+    const push = SNOW_FIELD_CONFIG.displacement * particle.depth
+    expect(margin).toBeCloseTo(halfSprite * Math.SQRT2 + push)
+    expect(margin).toBeGreaterThan(SNOW_FIELD_CONFIG.maxSize + SNOW_FIELD_CONFIG.displacement)
+    for (let step = 0; step < 32; step += 1) {
+      const angle = (step * Math.PI) / 16
+      const support = halfSprite * (Math.abs(Math.cos(angle)) + Math.abs(Math.sin(angle))) + push
+      expect(support).toBeLessThanOrEqual(margin + 0.000_001)
+    }
+  })
+})
+
 describe('advanceSparkleParticle', () => {
+  it('advances spin and tumble continuously through normal and simplified motion', () => {
+    const particle = createSparkleParticle(600, 400, SNOW_FIELD_CONFIG, () => 0.5)
+    particle.rotation = 0.4
+    particle.tiltPhase = 0.7
+    particle.tiltAxis = 0.9
+    particle.rotationSpeed = 0.002
+    particle.tiltSpeed = 0.003
+    particle.tiltAxisSpeed = -0.001
+    let elapsedMs = 0
+
+    for (const isSimplifiedMotion of [false, true, false]) {
+      advanceSparkleParticle(
+        particle,
+        16,
+        600,
+        400,
+        SNOW_FIELD_CONFIG,
+        NO_WIND,
+        Math.random,
+        null,
+        isSimplifiedMotion,
+      )
+      elapsedMs += 16
+      expect(particle.rotation).toBeCloseTo(0.4 + particle.rotationSpeed * elapsedMs)
+      expect(particle.tiltPhase).toBeCloseTo(0.7 + particle.tiltSpeed * elapsedMs)
+      expect(particle.tiltAxis).toBeCloseTo(0.9 + particle.tiltAxisSpeed * elapsedMs)
+    }
+  })
+
+  it('uses an explicit padded margin before wrapping a still-visible boosted snowflake', () => {
+    const particle = createSparkleParticle(600, 400, SNOW_FIELD_CONFIG, () => 0.5)
+    Object.assign(particle, { x: 700, y: 100, velocityX: 0, velocityY: 0 })
+    const margin = readSparkleParticleMargin(particle, SNOW_FIELD_CONFIG, 3)
+    expect(particle.x - margin).toBeLessThan(600)
+    advanceSparkleParticle(
+      particle,
+      0,
+      600,
+      400,
+      SNOW_FIELD_CONFIG,
+      NO_WIND,
+      Math.random,
+      null,
+      false,
+      margin,
+    )
+    expect(particle.x).toBeCloseTo(700)
+    particle.x = 600 + margin + 1
+    advanceSparkleParticle(
+      particle,
+      0,
+      600,
+      400,
+      SNOW_FIELD_CONFIG,
+      NO_WIND,
+      Math.random,
+      null,
+      false,
+      margin,
+    )
+    expect(particle.x).toBeCloseTo(-margin + 1)
+  })
+
   it('moves a particle along its velocity', () => {
     const particle = createSparkleParticle(600, 400, SPARKLE_FIELD_CONFIG)
 
@@ -417,7 +498,7 @@ describe('advanceSparkleParticle', () => {
     expect(particle.y).toBeCloseTo(-295)
     expect(particle.isFallingIn).toBe(true)
 
-    advanceSparkleParticle(particle, 8000, 600, 400, SNOW_FIELD_CONFIG, NO_WIND)
+    advanceSparkleParticle(particle, 8_000, 600, 400, SNOW_FIELD_CONFIG, NO_WIND)
 
     expect(particle.isFallingIn).toBe(false)
   })
@@ -459,7 +540,7 @@ describe('advanceSparkleWind', () => {
   it('leaves the wind at zero when the config disables it', () => {
     const wind = createSparkleWind(SPARKLE_FIELD_CONFIG)
 
-    advanceSparkleWind(wind, 1000, SPARKLE_FIELD_CONFIG)
+    advanceSparkleWind(wind, 1_000, SPARKLE_FIELD_CONFIG)
 
     expect(wind.value).toBe(0)
   })
@@ -468,8 +549,8 @@ describe('advanceSparkleWind', () => {
     const config: ISparkleFieldConfig = {
       ...SNOW_FIELD_CONFIG,
       maxWindSpeed: 0.05,
-      minWindRetargetMs: 100000,
-      maxWindRetargetMs: 100000,
+      minWindRetargetMs: 100_000,
+      maxWindRetargetMs: 100_000,
     }
     const random = createSequenceRandom([1])
     const wind = createSparkleWind(config, random)

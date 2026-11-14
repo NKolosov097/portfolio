@@ -139,21 +139,26 @@ describe('renderSparkleField', () => {
     expect(drawn.transform.f).toBeCloseTo(50 * VIEW.devicePixelRatio)
   })
 
-  it('scales a particle still fading in by its entry weight', () => {
+  it('multiplies entry and population fade weights independently', () => {
     const { context, draws } = createRecordingContext()
     const lit = createSparkleParticle(600, 400, SPARKLE_FIELD_CONFIG)
     const arriving = createSparkleParticle(600, 400, SPARKLE_FIELD_CONFIG)
+    const retiring = createSparkleParticle(600, 400, SPARKLE_FIELD_CONFIG)
 
     lit.opacity = 1
     lit.twinklePhase = Math.PI / 2
     arriving.opacity = 1
     arriving.twinklePhase = Math.PI / 2
     arriving.entryAlpha = 0.25
+    retiring.opacity = 1
+    retiring.twinklePhase = Math.PI / 2
+    retiring.entryAlpha = 0.25
+    retiring.populationAlpha = 0.5
 
     renderSparkleField(
       context,
       createTestAtlas(),
-      [lit, arriving],
+      [lit, arriving, retiring],
       createSparklePointer(),
       VIEW,
       SPARKLE_FIELD_CONFIG,
@@ -161,6 +166,7 @@ describe('renderSparkleField', () => {
     )
 
     expect(draws[1].alpha).toBeCloseTo(draws[0].alpha * 0.25)
+    expect(draws[2].alpha).toBeCloseTo(draws[0].alpha * 0.25 * 0.5)
   })
 
   it('chooses the bucket nearest the particle size', () => {
@@ -362,6 +368,57 @@ describe('renderSparkleField', () => {
     )
 
     expect(draws[0].transform.a).not.toBeCloseTo(draws[1].transform.a)
+  })
+
+  it('preserves spin, tilt axis and foreshortening when simplified motion changes', () => {
+    const { context, draws } = createRecordingContext()
+    const config: ISparkleFieldConfig = { ...SPARKLE_FIELD_CONFIG, tumbleDepth: 0.75 }
+    const particle = createSparkleParticle(600, 400, config, () => 0.5)
+    particle.rotation = Math.PI / 3
+    particle.tiltAxis = Math.PI / 4
+    particle.tiltPhase = Math.PI / 2
+
+    for (const isSimplifiedMotion of [false, true, false]) {
+      renderSparkleField(
+        context,
+        createTestAtlas(),
+        [particle],
+        createSparklePointer(),
+        VIEW,
+        config,
+        createSparkleInfluence(),
+        isSimplifiedMotion,
+      )
+    }
+
+    const { a, b, c, d } = draws[0].transform
+    expect(a * d - b * c).toBeCloseTo(0.25)
+    expect(draws[1].transform).toEqual(draws[0].transform)
+    expect(draws[2].transform).toEqual(draws[0].transform)
+  })
+
+  it('keeps pointer influence disabled during simplified motion', () => {
+    const { context, draws } = createRecordingContext()
+    const particle = createSparkleParticle(600, 400, SPARKLE_FIELD_CONFIG, () => 0.5)
+    const pointer = createSparklePointer()
+    pointer.x = particle.x - 20
+    pointer.y = particle.y
+
+    for (const intensity of [0, 1]) {
+      pointer.intensity = intensity
+      renderSparkleField(
+        context,
+        createTestAtlas(),
+        [particle],
+        pointer,
+        VIEW,
+        SPARKLE_FIELD_CONFIG,
+        createSparkleInfluence(),
+        true,
+      )
+    }
+
+    expect(draws[1]).toEqual(draws[0])
   })
 
   it('draws sprites from a different variant row for a particle with a different variant index', () => {

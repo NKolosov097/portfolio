@@ -82,12 +82,12 @@ describe('Santa quality governor', () => {
     expect(samples.window(1)).toBe(1)
   })
 
-  it('requires both two seconds and thirty rendered samples before changing tiers', () => {
+  it('requires two seconds for overload and thirty samples for healthy recovery', () => {
     const quality = createSantaQuality()
-    for (let index = 0; index < 29; index += 1) {
+    for (let index = 0; index < 20; index += 1) {
       expect(quality.sample(index * 100, 13, 100)).toBe(false)
     }
-    expect(quality.sample(2_900, 13, 100)).toBe(true)
+    expect(quality.sample(2_000, 13, 100)).toBe(true)
     quality.reset()
     for (let index = 0; index < 120; index += 1) {
       expect(quality.sample(3_000 + index * 10, 13, 10)).toBe(false)
@@ -111,6 +111,37 @@ describe('Santa quality governor', () => {
     expect(samples.window(1)).toBe(1)
   })
 
+  it('requires consecutive overload windows, resets transient evidence and retains the retirement decision', () => {
+    const quality = createSantaQuality()
+    const samples = createSamples(quality)
+    samples.window(13)
+    expect(quality.shouldRetire).toBe(false)
+    quality.reset()
+    samples.window(13)
+    expect(quality.shouldRetire).toBe(false)
+    samples.window(9)
+    samples.window(13)
+    expect(quality.shouldRetire).toBe(false)
+    samples.window(13)
+    expect(quality.shouldRetire).toBe(true)
+    quality.reset()
+    for (let window = 0; window < 5; window += 1) samples.window(1)
+    expect(quality.shouldRetire).toBe(true)
+  })
+
+  it('holds the cheapest tier after minimization without grading intentional 30 FPS as overload', () => {
+    const quality = createSantaQuality()
+    const samples = createSamples(quality)
+    quality.minimize()
+    quality.minimize()
+    expect(quality.frameInterval).toBeCloseTo(1_000 / 30)
+    expect(quality.pixelRatio(1_440, 3)).toBe(0.75)
+    for (let window = 0; window < 8; window += 1) samples.window(1)
+    expect(quality.shouldRetire).toBe(false)
+    expect(quality.frameInterval).toBeCloseTo(1_000 / 30)
+    expect(quality.pixelRatio(390, 2)).toBe(0.75)
+  })
+
   it('ignores invalid samples without contaminating a valid window', () => {
     const quality = createSantaQuality()
     for (let index = 0; index < 20; index += 1) {
@@ -129,27 +160,27 @@ describe('Santa quality governor', () => {
     ]) {
       expect(quality.sample(timestamp, frameCost, frameGap)).toBe(false)
     }
-    for (let index = 20; index < 29; index += 1) {
-      expect(quality.sample(index * 100, 13, 100)).toBe(false)
-    }
-    expect(quality.sample(2_900, 13, 100)).toBe(true)
+    expect(quality.sample(2_000, 13, 100)).toBe(true)
   })
 
-  it('discards windows across timestamp reversal, timestamp gaps, or reported long gaps', () => {
-    for (const [timestamp, frameGap] of [
-      [-100, 100],
-      [3_000, 100],
-      [2_000, 251],
-    ]) {
-      const quality = createSantaQuality()
-      for (let index = 0; index < 20; index += 1) {
-        expect(quality.sample(index * 100, 13, 100)).toBe(false)
-      }
-      expect(quality.sample(timestamp, 13, frameGap)).toBe(false)
-      for (let index = 1; index <= 29; index += 1) {
-        expect(quality.sample(timestamp + index * 100, 13, 100)).toBe(false)
-      }
-      expect(quality.sample(timestamp + 3_000, 13, 100)).toBe(true)
-    }
+  it('resets reversed clocks while retaining sustained severe active gaps as overload', () => {
+    const quality = createSantaQuality()
+    for (let index = 0; index < 7; index += 1) quality.sample(index * 300, 1, 300)
+    expect(quality.shouldRetire).toBe(false)
+    quality.sample(-1, 1, 300)
+    for (let index = 0; index < 8; index += 1) quality.sample(index * 300, 1, 300)
+    expect(quality.shouldRetire).toBe(false)
+    for (let index = 8; index < 16; index += 1) quality.sample(index * 300, 1, 300)
+    expect(quality.shouldRetire).toBe(true)
+  })
+
+  it('does not retire from a single delayed frame followed by healthy active windows', () => {
+    const quality = createSantaQuality()
+    quality.sample(0, 1, 16)
+    quality.sample(5_000, 1, 5_000)
+    expect(quality.shouldRetire).toBe(false)
+    for (let index = 1; index <= 400; index += 1)
+      quality.sample(5_000 + index * (1_000 / 60), 1, 1_000 / 60)
+    expect(quality.shouldRetire).toBe(false)
   })
 })

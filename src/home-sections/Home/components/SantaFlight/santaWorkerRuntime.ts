@@ -24,35 +24,41 @@ export function createSantaWorkerRuntime(options: WorkerRuntimeOptions): {
   let disposed = false
   let preparing = false
   let failed = false
+  let retiring = false
+  let retired = false
   let prepared: Promise<SantaSceneModule> | null = null
   let scene: SantaScene | null = null
 
   /** Prepare CPU assets once, and allocate a context only while the host is eligible. */
   function reconcile(): void {
-    if (!init || disposed || failed || preparing || scene) return
+    if (!init || disposed || failed || retired || preparing || scene || !init.isRunning) return
     preparing = true
     prepared ??= Promise.resolve()
       .then(options.loadRenderer)
       .then(async (rendererModule) => {
-        if (!disposed) await rendererModule.prepareSantaAssets()
+        if (!disposed && !retired) await rendererModule.prepareSantaAssets()
         return rendererModule
       })
     void prepared
       .then((rendererModule) => {
-        if (disposed || !init?.isRunning) return null
+        if (disposed || retired || !init?.isRunning) return null
         return rendererModule.createSantaScene({
           ...init,
           scheduler: options.scheduler,
           signal: lifetime.signal,
           // Late state notifications cannot resurrect a disposed worker.
           onState: (state) => {
-            if (!disposed) options.postMessage({ type: 'state', state })
+            if (disposed || retired) return
+            if (state.status === 'retiring') retiring = true
+            if (state.status === 'retired') retired = true
+            if (state.status === 'unavailable') failed = true
+            options.postMessage({ type: 'state', state })
           },
         })
       })
       .then((created) => {
         if (!created) return
-        if (disposed || !init) {
+        if (disposed || retired || !init) {
           created.dispose()
           return
         }
@@ -63,7 +69,7 @@ export function createSantaWorkerRuntime(options: WorkerRuntimeOptions): {
         options.postMessage({ type: 'ready' })
       })
       .catch(() => {
-        if (!disposed) {
+        if (!disposed && !retired) {
           scene?.dispose()
           scene = null
           failed = true
@@ -92,6 +98,18 @@ export function createSantaWorkerRuntime(options: WorkerRuntimeOptions): {
         options.close()
         return
       }
+      if (message.type === 'retire') {
+        if (retiring || retired || failed) return
+        retiring = true
+        if (scene) scene.retire()
+        else {
+          retired = true
+          lifetime.abort()
+          options.postMessage({ type: 'state', state: { status: 'retired', running: false } })
+        }
+        return
+      }
+      if (retired) return
       if (message.type === 'init') {
         if (init || !options.isCanvas(message.canvas)) {
           options.postMessage({ type: 'error' })
@@ -104,9 +122,11 @@ export function createSantaWorkerRuntime(options: WorkerRuntimeOptions): {
           return
         }
         if (message.type === 'run') {
+          if (failed) return
           init.isRunning = message.value
           scene?.setRunning(message.value)
         } else if (message.type === 'seek') {
+          if (retiring || failed) return
           init.previewTime = message.seconds
           scene?.seek(message.seconds)
         } else {

@@ -34,7 +34,7 @@ export async function prepareSantaAssets(): Promise<void> {
   await Promise.all([prepareNaturalDeer(), prepareNaturalSanta()])
 }
 
-/** Build the same scene on either canvas backend, warming shaders before any presentation. */
+/** Build the worker scene, warming shaders before any presentation. */
 export async function createSantaScene(options: SantaSceneOptions): Promise<SantaScene> {
   const { canvas, scheduler, onState, signal } = options
   if (signal.aborted) throw new Error('Santa scene initialization cancelled')
@@ -138,6 +138,7 @@ export async function createSantaScene(options: SantaSceneOptions): Promise<Sant
     let nextDraw: number | null = null
     let lastDraw: number | null = null
     let presentedPhase: string | null = null
+    let retirementEnd: number | null = null
     const quality = createSantaQuality()
     let routes = createSantaRoutes(width, height)
     const formation: SantaFormation = {
@@ -155,7 +156,7 @@ export async function createSantaScene(options: SantaSceneOptions): Promise<Sant
     function stop(): void {
       if (frame !== null) scheduler.cancelFrame(frame)
       if (wake !== null) scheduler.clearTimer(wake)
-      if (restStarted !== null) elapsed += (scheduler.now() - restStarted) / 1000
+      if (restStarted !== null) elapsed += (scheduler.now() - restStarted) / 1_000
       frame = null
       wake = null
       restStarted = null
@@ -166,6 +167,32 @@ export async function createSantaScene(options: SantaSceneOptions): Promise<Sant
     }
 
     stopScheduling = stop
+
+    /** Clear only at the verified whole-team/trail exit, then release this terminal scene. */
+    function finishRetirement(): void {
+      if (disposed) return
+      renderer.clear()
+      dispose()
+      onState({ status: 'retired', running: false })
+    }
+
+    /** Keep the current authored pass and spend the cheapest tier until its offscreen boundary. */
+    function retire(): void {
+      if (disposed || lost || retirementEnd !== null) return
+      quality.minimize()
+      const seconds = previewTime ?? elapsed
+      const pose = sampleSantaFlight(seconds)
+      const cycleStart =
+        seconds - (((seconds % SANTA_CYCLE_SECONDS) + SANTA_CYCLE_SECONDS) % SANTA_CYCLE_SECONDS)
+      retirementEnd = cycleStart + (pose.phase === 'distant' ? 12 : 23)
+      onState({ status: 'retiring' })
+      if (!pose.visible || previewTime !== null) {
+        finishRetirement()
+        return
+      }
+      // Apply the new buffer size together with the next draw so retirement cannot clear a visible frame.
+      if (lastDraw !== null) nextDraw = lastDraw + quality.frameInterval
+    }
 
     /** Project normalized screen positions at their actual camera depth rather than scaling a sprite. */
     function draw(seconds: number): void {
@@ -217,6 +244,7 @@ export async function createSantaScene(options: SantaSceneOptions): Promise<Sant
     /** Sleep through hidden cycle phases with one timer instead of a background animation loop. */
     function schedule(): void {
       if (disposed || lost || !running || previewTime !== null) return
+      if (retirementEnd !== null && elapsed >= retirementEnd) return finishRetirement()
       const cycle = elapsed % SANTA_CYCLE_SECONDS
       const phase = sampleSantaFlight(elapsed).phase
       if (phase === 'rest' || phase === 'turnaround') {
@@ -228,8 +256,12 @@ export async function createSantaScene(options: SantaSceneOptions): Promise<Sant
         wake = scheduler.setTimer(
           () => {
             wake = null
-            if (restStarted !== null) elapsed += (scheduler.now() - restStarted) / 1000
+            if (restStarted !== null) elapsed += (scheduler.now() - restStarted) / 1_000
             restStarted = null
+            if (retirementEnd !== null) {
+              elapsed = Math.min(elapsed, retirementEnd)
+              if (elapsed >= retirementEnd) return finishRetirement()
+            }
             lastTimestamp = null
             draw(elapsed)
             lastTimestamp = scheduler.now()
@@ -237,7 +269,7 @@ export async function createSantaScene(options: SantaSceneOptions): Promise<Sant
             lastDraw = lastTimestamp
             schedule()
           },
-          delay * 1000 + 1,
+          delay * 1_000 + 1,
         )
       } else {
         frame = scheduler.requestFrame(tick)
@@ -248,8 +280,12 @@ export async function createSantaScene(options: SantaSceneOptions): Promise<Sant
     function tick(timestamp: number): void {
       frame = null
       if (disposed || lost || !running || previewTime !== null) return
-      if (lastTimestamp !== null) elapsed += Math.max(0, timestamp - lastTimestamp) / 1000
+      if (lastTimestamp !== null) elapsed += Math.max(0, timestamp - lastTimestamp) / 1_000
       lastTimestamp = timestamp
+      if (retirementEnd !== null) {
+        elapsed = Math.min(elapsed, retirementEnd)
+        if (elapsed >= retirementEnd) return finishRetirement()
+      }
       const currentPhase = sampleSantaFlight(elapsed).phase
       const hidden = currentPhase === 'rest' || currentPhase === 'turnaround'
       if (hidden || nextDraw === null || timestamp + 0.01 >= nextDraw) {
@@ -258,6 +294,8 @@ export async function createSantaScene(options: SantaSceneOptions): Promise<Sant
         draw(elapsed)
         const cost = scheduler.now() - started
         if (!hidden && lastDraw !== null) quality.sample(timestamp, cost, timestamp - lastDraw)
+        if (quality.shouldRetire) retire()
+        if (disposed) return
         lastDraw = timestamp
         const interval = quality.frameInterval
         nextDraw =
@@ -347,7 +385,7 @@ export async function createSantaScene(options: SantaSceneOptions): Promise<Sant
       },
       /** Seek the actual model or route; null resumes the retained live timeline. */
       seek(seconds) {
-        if (disposed || lost) return
+        if (disposed || lost || retirementEnd !== null) return
         stop()
         previewTime = seconds !== null && Number.isFinite(seconds) ? seconds : null
         fit()
@@ -362,6 +400,7 @@ export async function createSantaScene(options: SantaSceneOptions): Promise<Sant
         schedule()
       },
       resize,
+      retire,
       dispose,
     }
   } catch (error) {

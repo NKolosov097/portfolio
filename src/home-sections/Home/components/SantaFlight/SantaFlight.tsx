@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react'
 
 import { cancelIdle, requestIdle } from '@/helpers/idleCallback'
+import { winterPerformance } from '../../helpers/winterPerformance'
 import type { SantaRenderer } from './santaController'
 import styles from './SantaFlight.module.css'
 
@@ -42,12 +43,16 @@ export function SantaFlight({ previewTime }: SantaFlightProps) {
     const model = selectedTime.current === -1
     host.className = model ? styles.preview : styles.portal
     host.dataset.testid = 'santa-flight'
+    host.dataset.status = 'pending'
+    host.dataset.running = 'false'
     host.style.visibility = 'hidden'
     host.setAttribute('aria-hidden', 'true')
     ;(model ? field : document.body).append(host)
     let active = true
     let idle = false
     let intersects = false
+    let sampling = false
+    let mainFrame: number | null = null
     let loading = false
     let loaded: typeof import('./santaController') | null = null
 
@@ -56,9 +61,56 @@ export function SantaFlight({ previewTime }: SantaFlightProps) {
       return active && idle && intersects && !document.hidden && !motion.matches
     }
 
+    /** Keep one bounded RAF chain even if gate notifications synchronously reconcile the host. */
+    function sampleMain(timestamp: number): void {
+      mainFrame = null
+      if (!sampling) return
+      winterPerformance.recordMainFrame(timestamp)
+      scheduleSampler()
+    }
+
+    /** Observe active main-thread delivery without per-frame React state or a polling timer. */
+    function scheduleSampler(): void {
+      if (sampling && mainFrame === null) mainFrame = requestAnimationFrame(sampleMain)
+    }
+
+    /** Clear evidence after inactivity while keeping a page-lifetime block sticky. */
+    function reconcileSampler(): void {
+      const next = !preview && eligible() && winterPerformance.status !== 'blocked'
+      if (sampling !== next) {
+        sampling = next
+        if (!next && mainFrame !== null) {
+          cancelAnimationFrame(mainFrame)
+          mainFrame = null
+        }
+        winterPerformance.resetSamples()
+      }
+      scheduleSampler()
+    }
+
+    /** Require worker capabilities before requesting any controller or model implementation. */
+    function admitted(): boolean {
+      if (!eligible()) return false
+      if (
+        typeof Worker === 'undefined' ||
+        typeof HTMLCanvasElement.prototype.transferControlToOffscreen !== 'function'
+      ) {
+        host.dataset.status = 'unavailable'
+        host.dataset.backend = 'unavailable'
+        if (!preview && winterPerformance.status !== 'blocked') winterPerformance.block()
+        return false
+      }
+      if (!preview && winterPerformance.status !== 'allowed') {
+        host.dataset.status = winterPerformance.status === 'blocked' ? 'unavailable' : 'pending'
+        return false
+      }
+      return true
+    }
+
     /** Pause immediately when hidden and never resurrect a renderer after cleanup or a theme switch. */
     function reconcile(): void {
       if (!active) return
+      reconcileSampler()
       host.style.visibility = eligible() ? 'visible' : 'hidden'
       if (motion.matches) {
         renderer.current?.dispose()
@@ -69,18 +121,25 @@ export function SantaFlight({ previewTime }: SantaFlightProps) {
         return
       }
       if (renderer.current) {
+        if (!preview && winterPerformance.status === 'blocked') renderer.current.retire()
         renderer.current.setRunning(true)
         return
       }
+      if (!admitted()) return
       if (loaded) {
         try {
-          renderer.current = loaded.createSantaController(host, selectedTime.current ?? null)
+          renderer.current = loaded.createSantaController(
+            host,
+            selectedTime.current ?? null,
+            preview ? undefined : winterPerformance.block,
+          )
           renderer.current.setRunning(true)
         } catch {
           renderer.current?.dispose()
           renderer.current = null
           host.dataset.status = 'unavailable'
           host.replaceChildren()
+          if (!preview && winterPerformance.status !== 'blocked') winterPerformance.block()
         }
         return
       }
@@ -88,7 +147,7 @@ export function SantaFlight({ previewTime }: SantaFlightProps) {
       loading = true
       void import('./santaController')
         .then((module) => {
-          if (!eligible()) {
+          if (!admitted()) {
             loading = false
             return
           }
@@ -98,10 +157,19 @@ export function SantaFlight({ previewTime }: SantaFlightProps) {
         })
         .catch(() => {
           loading = false
-          if (active) host.dataset.status = 'unavailable'
+          if (active) {
+            host.dataset.status = 'unavailable'
+            if (!preview && winterPerformance.status !== 'blocked') winterPerformance.block()
+          }
         })
     }
 
+    /** A resized viewport starts a fresh admission window without removing an active flight. */
+    function resized(): void {
+      if (!preview) winterPerformance.resetSamples()
+    }
+
+    const unsubscribe = preview ? null : winterPerformance.subscribe(reconcile)
     const intersection = new IntersectionObserver(([entry]) => {
       intersects = entry?.isIntersecting ?? false
       reconcile()
@@ -111,11 +179,17 @@ export function SantaFlight({ previewTime }: SantaFlightProps) {
       idle = true
       reconcile()
     })
+    window.addEventListener('resize', resized, { passive: true })
     motion.addEventListener('change', reconcile)
     document.addEventListener('visibilitychange', reconcile)
 
     return () => {
       active = false
+      sampling = false
+      if (mainFrame !== null) cancelAnimationFrame(mainFrame)
+      unsubscribe?.()
+      if (!preview) winterPerformance.resetSamples()
+      window.removeEventListener('resize', resized)
       cancelIdle(idleHandle)
       intersection.disconnect()
       motion.removeEventListener('change', reconcile)

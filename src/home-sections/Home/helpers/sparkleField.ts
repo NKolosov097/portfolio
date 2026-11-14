@@ -125,6 +125,7 @@ export const createSparkleParticle = (
       config.glyphPaths.length - 1,
     ),
     entryAlpha: isStaggered ? 0 : 1,
+    populationAlpha: 1,
     entryDelayMs: isStaggered ? random() * config.entryStaggerMs : 0,
     isFallingIn: isSeededAbove,
   }
@@ -191,6 +192,15 @@ export const clampSparkleFrameDelta = (deltaMs: number, maxFrameDelta: number): 
   return Math.min(deltaMs, maxFrameDelta)
 }
 
+/** Bounds the rotated padded sprite and its maximum pointer displacement. */
+export const readSparkleParticleMargin = (
+  particle: ISparkleParticle,
+  config: ISparkleFieldConfig,
+  paddingFactor: number,
+): number =>
+  particle.size * (1 + config.sizeBoost) * paddingFactor * Math.SQRT1_2 +
+  config.displacement * particle.depth
+
 /** Advances one particle in place; no allocation happens inside the frame loop. */
 export const advanceSparkleParticle = (
   particle: ISparkleParticle,
@@ -201,11 +211,9 @@ export const advanceSparkleParticle = (
   wind: ISparkleWind,
   random: () => number = Math.random,
   exitSpeedScale: number | null = null,
+  isSimplifiedMotion = false,
+  margin = config.maxSize + config.displacement,
 ): void => {
-  // The flutter now lives in the particle's own position, so the wrap margin only needs to cover the
-  // glyph itself and the pointer displacement.
-  const margin = config.maxSize + config.displacement
-
   // A staggered particle sits out its delay and then fades in, so an arriving field lights up in
   // scattered places rather than all at once. A fade window of zero means it was never staggered.
   if (particle.entryAlpha < 1) {
@@ -217,44 +225,50 @@ export const advanceSparkleParticle = (
     }
   }
 
-  particle.retargetRemainingMs -= deltaMs
+  if (!isSimplifiedMotion) {
+    particle.retargetRemainingMs -= deltaMs
 
-  if (particle.retargetRemainingMs <= 0) {
-    particle.targetSpeedScale = randomBetween(random, config.minSpeedScale, config.maxSpeedScale)
-    particle.retargetRemainingMs = randomBetween(random, config.minRetargetMs, config.maxRetargetMs)
+    if (particle.retargetRemainingMs <= 0) {
+      particle.targetSpeedScale = randomBetween(random, config.minSpeedScale, config.maxSpeedScale)
+      particle.retargetRemainingMs = randomBetween(
+        random,
+        config.minRetargetMs,
+        config.maxRetargetMs,
+      )
+    }
+
+    particle.speedScale = easeTowards(
+      particle.speedScale,
+      particle.targetSpeedScale,
+      deltaMs,
+      config.speedTauMs,
+    )
+
+    particle.swayPhase += particle.swaySpeed * deltaMs
+    particle.swayPhaseSecondary += particle.swaySpeed * config.swaySecondaryFrequency * deltaMs
+
+    // The flutter target is the time derivative of the sway sum; the actual lateral velocity eases
+    // toward it instead of jumping, so a reversal takes real time, as a crystal's inertia would demand.
+    const lateralTarget =
+      particle.swayAmplitude *
+      particle.swaySpeed *
+      (Math.cos(particle.swayPhase) +
+        config.swaySecondaryAmplitude *
+          config.swaySecondaryFrequency *
+          Math.cos(particle.swayPhaseSecondary))
+
+    particle.lateralVelocity = easeTowards(
+      particle.lateralVelocity,
+      lateralTarget,
+      deltaMs,
+      config.lateralTauMs,
+    )
   }
-
-  particle.speedScale = easeTowards(
-    particle.speedScale,
-    particle.targetSpeedScale,
-    deltaMs,
-    config.speedTauMs,
-  )
-
-  particle.swayPhase += particle.swaySpeed * deltaMs
-  particle.swayPhaseSecondary += particle.swaySpeed * config.swaySecondaryFrequency * deltaMs
-
-  // The flutter target is the time derivative of the sway sum; the actual lateral velocity eases
-  // toward it instead of jumping, so a reversal takes real time, as a crystal's inertia would demand.
-  const lateralTarget =
-    particle.swayAmplitude *
-    particle.swaySpeed *
-    (Math.cos(particle.swayPhase) +
-      config.swaySecondaryAmplitude *
-        config.swaySecondaryFrequency *
-        Math.cos(particle.swayPhaseSecondary))
-
-  particle.lateralVelocity = easeTowards(
-    particle.lateralVelocity,
-    lateralTarget,
-    deltaMs,
-    config.lateralTauMs,
-  )
 
   const stepX =
     particle.velocityX * deltaMs * particle.speedScale +
     wind.value * particle.windFactor * deltaMs +
-    particle.lateralVelocity * deltaMs
+    (isSimplifiedMotion ? 0 : particle.lateralVelocity * deltaMs)
   const stepY = particle.velocityY * deltaMs * particle.speedScale * (exitSpeedScale ?? 1)
 
   const nextY = particle.y + stepY

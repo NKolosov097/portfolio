@@ -10,6 +10,7 @@ const mocked = vi.hoisted(() => ({
   animate: vi.fn<(seconds: number, formation?: SantaFormation) => void>(),
   modelDispose: vi.fn(),
   gpuDispose: vi.fn(),
+  clear: vi.fn(),
   environmentDispose: vi.fn(),
   roomDispose: vi.fn(),
   pmremDispose: vi.fn(),
@@ -49,6 +50,7 @@ vi.mock('three', async (importOriginal) => {
       setSize = mocked.setSize
       compileAsync = mocked.compile
       render = mocked.render
+      clear = mocked.clear
       dispose = mocked.gpuDispose
       forceContextLoss = vi.fn()
     },
@@ -488,7 +490,7 @@ describe('Santa renderer scheduling and resource ownership', () => {
     },
   )
 
-  it('applies adaptive backing changes before the next presentation and restores static preview resolution', async () => {
+  it('minimizes backing and cadence after sustained overload while preserving the finishing pass', async () => {
     let now = 0
     vi.spyOn(performance, 'now').mockImplementation(() => now)
     mocked.render.mockImplementation(() => {
@@ -507,9 +509,106 @@ describe('Santa renderer scheduling and resource ownership', () => {
       )
     }
     expect(mocked.pixelRatio).toHaveBeenCalledWith(1)
+    expect(host.dataset.status).toBe('retiring')
+    expect(mocked.pixelRatio).toHaveBeenLastCalledWith(0.75)
+    expect(frames.size).toBe(1)
     renderer.seek(-1)
-    expect(mocked.pixelRatio).toHaveBeenLastCalledWith(1.5)
-    expect(frames.size).toBe(0)
+    expect(mocked.pixelRatio).toHaveBeenLastCalledWith(0.75)
+    expect(host.dataset.phase).toBe('distant')
     renderer.dispose()
   })
+
+  it('does not clear or resize the visible buffer until the next retirement presentation', async () => {
+    const renderer = await createRenderer()
+    renderer.resize(1_440, 900, 2)
+    renderer.setRunning(true)
+    frameAfter(6_000)
+    const draws = mocked.render.mock.calls.length
+    const changes = mocked.pixelRatio.mock.calls.length
+    renderer.retire()
+    expect(mocked.render).toHaveBeenCalledTimes(draws)
+    expect(mocked.pixelRatio).toHaveBeenCalledTimes(changes)
+    expect(mocked.clear).not.toHaveBeenCalled()
+    frameAfter(34)
+    expect(mocked.pixelRatio).toHaveBeenLastCalledWith(0.75)
+    expect(mocked.render).toHaveBeenCalledTimes(draws + 1)
+    expect(mocked.pixelRatio.mock.invocationCallOrder.at(-1)).toBeLessThan(
+      mocked.render.mock.invocationCallOrder.at(-1) ?? 0,
+    )
+    renderer.dispose()
+  })
+
+  it.each([6, 18])(
+    'finishes the visible pass at %i seconds and clamps a long frame gap before any following pass',
+    async (seconds) => {
+      const renderer = await createRenderer()
+      renderer.setRunning(true)
+      frameAfter(seconds * 1_000)
+      expect(host.dataset.phase).toBe(seconds === 6 ? 'distant' : 'near')
+      renderer.retire()
+      renderer.retire()
+      expect(host.dataset.status).toBe('retiring')
+      expect(mocked.gpuDispose).not.toHaveBeenCalled()
+      expect(mocked.pixelRatio).toHaveBeenLastCalledWith(1)
+      const renders = mocked.render.mock.calls.length
+      frameAfter(100_000)
+      expect(host.dataset.status).toBe('retired')
+      expect(mocked.clear).toHaveBeenCalledOnce()
+      expect(mocked.gpuDispose).toHaveBeenCalledOnce()
+      expect(mocked.render).toHaveBeenCalledTimes(renders)
+      expect(frames.size).toBe(0)
+      expect(vi.getTimerCount()).toBe(0)
+      renderer.setRunning(false)
+      renderer.setRunning(true)
+      renderer.seek(null)
+      renderer.resize(390, 844, 3)
+      renderer.retire()
+      renderer.dispose()
+      expect(mocked.render).toHaveBeenCalledTimes(renders)
+      expect(mocked.gpuDispose).toHaveBeenCalledOnce()
+    },
+  )
+
+  it.each([6, 18])(
+    'preserves elapsed-time speed through pause, resize and resume while retiring at %i seconds',
+    async (seconds) => {
+      const renderer = await createRenderer()
+      renderer.setRunning(true)
+      frameAfter(seconds * 1_000)
+      renderer.retire()
+      frameAfter(1_000)
+      expect(mocked.animate.mock.lastCall?.[0]).toBeCloseTo(seconds + 1)
+      renderer.setRunning(false)
+      vi.advanceTimersByTime(60_000)
+      renderer.resize(390, 844, 2)
+      renderer.seek(0)
+      renderer.setRunning(true)
+      expect(mocked.animate.mock.lastCall?.[0]).toBeCloseTo(seconds + 1)
+      expect(host.dataset.status).toBe('retiring')
+      frameAfter(1_000)
+      expect(mocked.animate.mock.lastCall?.[0]).toBeCloseTo(seconds + 2)
+      expect(mocked.gpuDispose).not.toHaveBeenCalled()
+      frameAfter((seconds === 6 ? 4 : 3) * 1_000)
+      expect(host.dataset.status).toBe('retired')
+      expect(mocked.clear).toHaveBeenCalledOnce()
+      expect(frames.size).toBe(0)
+    },
+  )
+
+  it.each([12_001, 23_001])(
+    'retires immediately during the hidden phase at %i ms and cancels its wake',
+    async (milliseconds) => {
+      const renderer = await createRenderer()
+      renderer.setRunning(true)
+      frameAfter(milliseconds)
+      expect(vi.getTimerCount()).toBe(1)
+      renderer.retire()
+      expect(host.dataset.status).toBe('retired')
+      expect(mocked.clear).toHaveBeenCalledOnce()
+      expect(mocked.gpuDispose).toHaveBeenCalledOnce()
+      expect(vi.getTimerCount()).toBe(0)
+      vi.advanceTimersByTime(100_000)
+      expect(frames.size).toBe(0)
+    },
+  )
 })

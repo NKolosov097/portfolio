@@ -57,7 +57,7 @@ function runtime() {
 beforeEach(() => {
   post = vi.fn()
   close = vi.fn()
-  scene = { resize: vi.fn(), seek: vi.fn(), setRunning: vi.fn(), dispose: vi.fn() }
+  scene = { retire: vi.fn(), resize: vi.fn(), seek: vi.fn(), setRunning: vi.fn(), dispose: vi.fn() }
   prepare = vi.fn().mockResolvedValue(undefined)
   create = vi.fn().mockResolvedValue(scene)
   load = vi.fn().mockResolvedValue({ prepareSantaAssets: prepare, createSantaScene: create })
@@ -163,6 +163,72 @@ describe('Santa worker initialization', () => {
     expect(post.mock.calls.filter(([value]) => value.type === 'error')).toHaveLength(3)
   })
 
+  it.each(['loading', 'compiling'] as const)(
+    'retires unseen %s without late presentation',
+    async (stage) => {
+      let finish: VoidFunction = vi.fn()
+      const pending = new Promise<void>((resolve) => {
+        finish = resolve
+      })
+      if (stage === 'loading') prepare.mockReturnValueOnce(pending)
+      else
+        create.mockImplementationOnce(async () => {
+          await pending
+          return scene
+        })
+      const worker = runtime()
+      worker.receive(init())
+      await flush()
+      worker.receive({ type: 'retire' })
+      worker.receive({ type: 'retire' })
+      worker.receive({ type: 'run', value: true })
+      worker.receive({ type: 'seek', seconds: null })
+      finish()
+      await flush()
+      expect(post).toHaveBeenLastCalledWith({
+        type: 'state',
+        state: { status: 'retired', running: false },
+      })
+      expect(post.mock.calls.filter(([value]) => value.type === 'state')).toHaveLength(1)
+      expect(scene.setRunning).not.toHaveBeenCalled()
+      expect(post).not.toHaveBeenCalledWith({ type: 'ready' })
+      if (stage === 'loading') expect(create).not.toHaveBeenCalled()
+      else expect(scene.dispose).toHaveBeenCalledOnce()
+    },
+  )
+
+  it('forwards retirement once while preserving pause, resume and resize on the finishing scene', async () => {
+    const worker = runtime()
+    worker.receive(init())
+    await flush()
+    worker.receive({ type: 'retire' })
+    worker.receive({ type: 'retire' })
+    worker.receive({ type: 'seek', seconds: null })
+    worker.receive({ type: 'run', value: false })
+    worker.receive({ type: 'run', value: true })
+    worker.receive({ type: 'resize', width: 390, height: 844, devicePixelRatio: 1 })
+    expect(scene.retire).toHaveBeenCalledOnce()
+    expect(scene.seek).toHaveBeenCalledTimes(1)
+    expect(scene.setRunning).toHaveBeenLastCalledWith(true)
+    expect(scene.resize).toHaveBeenLastCalledWith(390, 844, 1)
+    create.mock.lastCall?.[0].onState({ status: 'retired', running: false })
+    const calls = vi.mocked(scene.setRunning).mock.calls.length
+    worker.receive({ type: 'run', value: true })
+    worker.receive({ type: 'seek', seconds: null })
+    expect(scene.setRunning).toHaveBeenCalledTimes(calls)
+  })
+
+  it('does not load the renderer while initialization is ineligible', async () => {
+    const worker = runtime()
+    worker.receive({ ...init(), isRunning: false })
+    await flush()
+    expect(load).not.toHaveBeenCalled()
+    worker.receive({ type: 'retire' })
+    worker.receive({ type: 'run', value: true })
+    await flush()
+    expect(load).not.toHaveBeenCalled()
+  })
+
   it('validates input shape, dimensions, times and outbound state', () => {
     for (const value of [
       null,
@@ -174,6 +240,10 @@ describe('Santa worker initialization', () => {
     ])
       expect(isSantaInbound(value)).toBe(false)
     expect(isSantaInbound(init())).toBe(true)
+    expect(isSantaInbound({ type: 'retire' })).toBe(true)
+    for (const status of ['retiring', 'retired'])
+      expect(isSantaOutbound({ type: 'state', state: { status } })).toBe(true)
+    expect(isSantaOutbound({ type: 'state', state: { status: 'retire' } })).toBe(false)
     expect(isSantaOutbound({ type: 'state', state: { phase: 'near', running: false } })).toBe(true)
     expect(isSantaOutbound({ type: 'state', state: { phase: 'unknown' } })).toBe(false)
     expect(isSantaOutbound({ type: 'garbage' })).toBe(false)

@@ -1,6 +1,7 @@
 export interface SantaRenderer {
   setRunning: (running: boolean) => void
   seek: (seconds: number | null) => void
+  retire: VoidFunction
   dispose: VoidFunction
 }
 
@@ -19,7 +20,7 @@ export interface SantaScheduler {
 export interface SantaState {
   phase?: 'model' | 'distant' | 'turnaround' | 'near' | 'rest'
   running?: boolean
-  status?: 'ready' | 'unavailable'
+  status?: 'ready' | 'retiring' | 'retired' | 'unavailable'
 }
 
 export interface SantaViewport {
@@ -51,6 +52,7 @@ export type SantaInbound =
   | ({ type: 'resize' } & SantaViewport)
   | { type: 'run'; value: boolean }
   | { type: 'seek'; seconds: number | null }
+  | { type: 'retire' }
   | { type: 'dispose' }
 
 export type SantaOutbound =
@@ -92,6 +94,7 @@ export function isSantaInbound(value: unknown): value is SantaInbound {
       return typeof value.value === 'boolean'
     case 'seek':
       return validSantaTime(value.seconds)
+    case 'retire':
     case 'dispose':
       return true
     default:
@@ -99,7 +102,7 @@ export function isSantaInbound(value: unknown): value is SantaInbound {
   }
 }
 
-/** Accept only known state fields so malformed worker replies trigger the fallback. */
+/** Accept only known state fields so malformed worker replies end the unavailable worker. */
 export function isSantaOutbound(value: unknown): value is SantaOutbound {
   if (!record(value)) return false
   if (['hello', 'ready', 'disposed', 'error'].includes(String(value.type))) return true
@@ -109,6 +112,7 @@ export function isSantaOutbound(value: unknown): value is SantaOutbound {
     (state.phase === undefined ||
       ['model', 'distant', 'turnaround', 'near', 'rest'].includes(String(state.phase))) &&
     (state.running === undefined || typeof state.running === 'boolean') &&
-    (state.status === undefined || state.status === 'ready' || state.status === 'unavailable')
+    (state.status === undefined ||
+      ['ready', 'retiring', 'retired', 'unavailable'].includes(String(state.status)))
   )
 }

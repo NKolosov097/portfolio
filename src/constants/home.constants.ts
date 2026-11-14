@@ -166,23 +166,31 @@ export const SPARKLE_MEDIUM_TIER_DPR = 2
 export const SPARKLE_TIERS: Record<ESparkleTier, ISparkleTierConfig> = {
   [ESparkleTier.high]: {
     maxParticleCount: 220,
+    maxFramesPerSecond: 60,
+    isSimplifiedMotion: false,
     maxDevicePixelRatio: 2,
     hasGlow: true,
     isAnimated: true,
   },
   [ESparkleTier.medium]: {
     maxParticleCount: 120,
+    maxFramesPerSecond: 60,
+    isSimplifiedMotion: false,
     maxDevicePixelRatio: 1.5,
     hasGlow: true,
     isAnimated: true,
   },
   [ESparkleTier.low]: {
     maxParticleCount: 60,
+    maxFramesPerSecond: 30,
+    isSimplifiedMotion: true,
     maxDevicePixelRatio: 1,
     hasGlow: false,
     isAnimated: true,
   },
   [ESparkleTier.static]: {
+    maxFramesPerSecond: 0,
+    isSimplifiedMotion: true,
     maxParticleCount: 60,
     maxDevicePixelRatio: 1,
     hasGlow: false,
@@ -190,10 +198,26 @@ export const SPARKLE_TIERS: Record<ESparkleTier, ISparkleTierConfig> = {
   },
 }
 
+/** Snow yields to a small population before disabling animation entirely. */
+export const SNOW_TIERS: Record<ESparkleTier, ISparkleTierConfig> = {
+  ...SPARKLE_TIERS,
+  [ESparkleTier.low]: { ...SPARKLE_TIERS[ESparkleTier.low], maxParticleCount: 30 },
+  [ESparkleTier.static]: { ...SPARKLE_TIERS[ESparkleTier.static], maxParticleCount: 30 },
+}
+
+/** Additional flakes a completed healthy window may admit. */
+export const SNOW_POPULATION_STEP = 5
+
+/** Active animation time between individually admitted flakes. */
+export const SNOW_SPAWN_INTERVAL_MS = 200
+
+/** Active animation time for surplus sparkles to fade before removal. */
+export const SPARKLE_POPULATION_FADE_MS = 400
+
 /** Motion and interaction tuning for the field; no magic numbers belong in the helpers. */
 export const SPARKLE_FIELD_CONFIG: ISparkleFieldConfig = {
   glyphPaths: [SPARKLE_GLYPH_PATH],
-  areaPerParticle: 9000,
+  areaPerParticle: 9_000,
   minParticleCount: 24,
   minSize: 4,
   maxSize: 16,
@@ -220,16 +244,16 @@ export const SPARKLE_FIELD_CONFIG: ISparkleFieldConfig = {
   maxSwayRatio: 0,
   swaySecondaryFrequency: 0,
   swaySecondaryAmplitude: 0,
-  lateralTauMs: 1000,
+  lateralTauMs: 1_000,
   maxWindSpeed: 0,
-  minWindRetargetMs: 1000,
-  maxWindRetargetMs: 1000,
-  windTauMs: 1000,
+  minWindRetargetMs: 1_000,
+  maxWindRetargetMs: 1_000,
+  windTauMs: 1_000,
   minSpeedScale: 1,
   maxSpeedScale: 1,
-  minRetargetMs: 1000,
-  maxRetargetMs: 1000,
-  speedTauMs: 1000,
+  minRetargetMs: 1_000,
+  maxRetargetMs: 1_000,
+  speedTauMs: 1_000,
   influenceRadius: 160,
   sizeBoost: 1.1,
   opacityBoost: 1.4,
@@ -240,11 +264,11 @@ export const SPARKLE_FIELD_CONFIG: ISparkleFieldConfig = {
   // Sparkles do not fall, so an arriving field lights up in place: every glyph waits out its own
   // slice of this window before fading in, which scatters the arrival instead of switching it on.
   entrySpawnAboveRatio: 0,
-  entryStaggerMs: 2600,
+  entryStaggerMs: 2_600,
   entryFadeMs: 900,
   // Sparkles hang rather than fall, so a departing field is taken off by its mask, not by speed.
   exitSpeedBoost: 1,
-  exitRampMs: 1000,
+  exitRampMs: 1_000,
 }
 
 /** Heading straight down the canvas's y axis, which the snow's drift cone is centred on. */
@@ -262,7 +286,7 @@ export const SNOW_FIELD_CONFIG: ISparkleFieldConfig = {
   glyphPaths: SNOWFLAKE_GLYPH_PATHS,
   glyphStrokeWidth: SNOWFLAKE_STROKE_WIDTH,
   glyphGlowRatio: SNOWFLAKE_GLOW_BLUR_RATIO,
-  areaPerParticle: 7000,
+  areaPerParticle: 7_000,
   minParticleCount: 30,
   minSize: 14,
   maxSize: 40,
@@ -291,14 +315,14 @@ export const SNOW_FIELD_CONFIG: ISparkleFieldConfig = {
   swaySecondaryAmplitude: 0.25,
   lateralTauMs: 900,
   maxWindSpeed: 0.022,
-  minWindRetargetMs: 3200,
-  maxWindRetargetMs: 9000,
-  windTauMs: 2600,
+  minWindRetargetMs: 3_200,
+  maxWindRetargetMs: 9_000,
+  windTauMs: 2_600,
   minSpeedScale: 0.7,
   maxSpeedScale: 1.3,
-  minRetargetMs: 2200,
-  maxRetargetMs: 5200,
-  speedTauMs: 1100,
+  minRetargetMs: 2_200,
+  maxRetargetMs: 5_200,
+  speedTauMs: 1_100,
   influenceRadius: 150,
   sizeBoost: 1.05,
   opacityBoost: 1.2,
@@ -314,7 +338,7 @@ export const SNOW_FIELD_CONFIG: ISparkleFieldConfig = {
   // A snowfall that is ending blows itself out: the flakes left in frame pick up speed and leave
   // through the bottom. At their resting pace the slowest would need a minute to clear the fold.
   exitSpeedBoost: 3.5,
-  exitRampMs: 1600,
+  exitRampMs: 1_600,
 }
 
 /** Presets the field is driven with; the appearance picks one and the engine stays identical. */

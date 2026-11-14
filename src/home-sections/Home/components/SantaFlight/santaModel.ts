@@ -882,7 +882,9 @@ export function createSantaTeam(
         const transformed: BufferGeometry[] = []
         for (const part of parts) {
           part.updateMatrix()
-          const copy = part.geometry.index ? part.geometry.toNonIndexed() : part.geometry.clone()
+          const copy = part.geometry.clone()
+          if (!copy.index)
+            copy.setIndex(Array.from({ length: copy.getAttribute('position').count }, (_, i) => i))
           copy.applyMatrix4(part.matrix)
           transformed.push(copy)
         }

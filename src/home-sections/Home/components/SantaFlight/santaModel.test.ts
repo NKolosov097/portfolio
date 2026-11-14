@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto'
 import {
   Box3,
+  BufferAttribute,
   BufferGeometry,
   CurvePath,
   DataTexture,
@@ -24,6 +26,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { loadNaturalDeerFixture } from './naturalDeerAsset.fixture'
 import { loadNaturalSantaFixture } from './naturalSantaAsset.fixture'
+import { createSantaMagicTrail } from './santaMagicTrail'
 import { createSantaTeam, type SantaFormation } from './santaModel'
 import {
   SANTA_COAT_RINGS,
@@ -35,6 +38,7 @@ import {
   createSantaRoutes,
   sampleSantaFlight,
   sampleSantaFormation,
+  sampleSantaTimedFormation,
   SANTA_CAMERA_DISTANCE,
   SANTA_CAMERA_FOV,
 } from './santaTrajectory'
@@ -69,8 +73,73 @@ function meshes(group: Object3D): Mesh[] {
   return result
 }
 
+/** Hash named Float32 triangle attributes in draw order, independently of index storage. */
+function expandedSurfaceDigest(surfaces: Mesh[]): string {
+  const hash = createHash('sha256')
+  for (const { name, geometry } of surfaces) {
+    hash.update(`${name}\0`)
+    for (const attributeName of ['position', 'normal', 'uv']) {
+      const attribute = geometry.getAttribute(attributeName)
+      if (!(attribute instanceof BufferAttribute) || !(attribute.array instanceof Float32Array))
+        throw new Error('Expected merged Float32 vertex attributes')
+      const count = geometry.index?.count ?? attribute.count
+      const expanded = new Float32Array(count * attribute.itemSize)
+      for (let vertex = 0; vertex < count; vertex += 1) {
+        const index = geometry.index?.getX(vertex) ?? vertex
+        expanded.set(
+          attribute.array.subarray(index * attribute.itemSize, (index + 1) * attribute.itemSize),
+          vertex * attribute.itemSize,
+        )
+      }
+      hash.update(`${attributeName}:${attribute.itemSize}\0`)
+      hash.update(new Uint8Array(expanded.buffer))
+    }
+  }
+  return hash.digest('hex')
+}
+
 // The cap assertions cover named renderable geometry, rather than descriptive metadata.
 describe('textured Santa team', () => {
+  // Retain the pre-indexing real-fixture triangle bytes while cutting merged buffer storage in half.
+  it('preserves exact rigid triangles with indexed surfaces using less than half the baseline storage', () => {
+    const team = createSantaTeam(template, santaTemplate)
+    try {
+      const renderables = meshes(team.group)
+      const surfaces = [
+        ...new Map(
+          renderables
+            .filter((part) => part.name.includes('-surface-'))
+            .map((part) => [part.geometry, part]),
+        ).values(),
+      ].sort((first, second) => first.name.localeCompare(second.name))
+      expect(surfaces).toHaveLength(14)
+      let storageBytes = 0
+      let triangles = 0
+      for (const { geometry } of surfaces) {
+        if (!geometry.index) throw new Error('Merged rigid surfaces must retain indices')
+        triangles += geometry.index.count / 3
+        storageBytes += geometry.index.array.byteLength
+        for (const attribute of Object.values(geometry.attributes))
+          storageBytes += attribute.array.byteLength
+      }
+      expect(expandedSurfaceDigest(surfaces)).toBe(
+        '130c191f4dde4545decfab9f01ef2b2e24a8ff724ce42aee37fdcf692efc7395',
+      )
+      expect(triangles).toBe(22_844)
+      expect(storageBytes).toBeLessThan(2_193_024 / 2)
+      expect(renderables).toHaveLength(54)
+      expect(
+        renderables.reduce(
+          (sum, { geometry }) =>
+            sum + (geometry.index?.count ?? geometry.getAttribute('position').count) / 3,
+          0,
+        ),
+      ).toBe(170_075)
+    } finally {
+      team.dispose()
+    }
+  })
+
   it('uses the shipped textured anatomical head and red knit cap under the same seated parent', () => {
     const team = createSantaTeam(template, santaTemplate)
     try {
@@ -1455,4 +1524,106 @@ describe('textured Santa team', () => {
       vi.restoreAllMocks()
     }
   })
+})
+
+describe('Santa retirement endpoint safety', () => {
+  it.each([
+    [1_440, 900],
+    [390, 844],
+    [844, 390],
+    [320, 568],
+    [2_560, 1_080],
+  ])(
+    'puts the actual posed team and every trail sprite beyond both route ends at %i x %i',
+    (width, height) => {
+      const team = createSantaTeam(template, santaTemplate)
+      const trail = createSantaMagicTrail()
+      const size = new Box3().setFromObject(team.group).getSize(new Vector3())
+      const camera = new PerspectiveCamera(SANTA_CAMERA_FOV, width / height, 0.1, 120)
+      camera.position.z = SANTA_CAMERA_DISTANCE
+      camera.updateMatrixWorld(true)
+      const routes = createSantaRoutes(width, height)
+      const viewWidth =
+        2 * SANTA_CAMERA_DISTANCE * Math.tan((SANTA_CAMERA_FOV * Math.PI) / 360) * camera.aspect
+      const scale = (viewWidth * (width <= 600 ? 0.16 : 0.18)) / size.x
+      const frames = formation(scale)
+      const point = new Vector3()
+      const view = new Vector3()
+      try {
+        for (const seconds of [11.99999, 22.99999]) {
+          const pose = sampleSantaFlight(seconds)
+          const route = routes[pose.phase === 'near' ? 'near' : 'distant']
+          sampleSantaTimedFormation(route, pose.progress, team.spacing * scale, frames.frames)
+          team.animate(seconds, frames)
+          team.group.updateMatrixWorld(true)
+          let minimum = Infinity
+          let maximum = -Infinity
+          let vertices = 0
+          let finite = true
+          // Posed vertices include actual skinning and morphs; a center or loose group box is insufficient.
+          team.group.traverseVisible((object) => {
+            if (!(object instanceof Mesh)) return
+            const position = object.geometry.getAttribute('position')
+            for (let index = 0; index < position.count; index += 1) {
+              object
+                .getVertexPosition(index, point)
+                .applyMatrix4(object.matrixWorld)
+                .project(camera)
+              finite &&= [point.x, point.y, point.z].every(Number.isFinite)
+              minimum = Math.min(minimum, point.x)
+              maximum = Math.max(maximum, point.x)
+              vertices += 1
+            }
+          })
+          expect(vertices).toBeGreaterThan(0)
+          expect(finite).toBe(true)
+          const teamMinimum = minimum
+          const teamMaximum = maximum
+          // The physical-pixel sprite clamp changes CSS support at the retirement tier's lower DPR.
+          for (const ratio of [width <= 600 ? 1 : 1.5, 0.75]) {
+            minimum = teamMinimum
+            maximum = teamMaximum
+            trail.update(seconds, routes, team.spacing, scale, height * ratio, ratio)
+            const positions = trail.object.geometry.getAttribute('position')
+            const appearance = trail.object.geometry.getAttribute('appearance')
+            let intersections = 0
+            expect(trail.object.geometry.drawRange.count).toBeGreaterThan(0)
+            for (let index = 0; index < trail.object.geometry.drawRange.count; index += 1) {
+              view.fromBufferAttribute(positions, index).applyMatrix4(camera.matrixWorldInverse)
+              point.copy(view).applyMatrix4(camera.projectionMatrix)
+              // Include the shader's full point support, including its minimum physical-pixel diameter.
+              const diameter = Math.max(
+                2 * ratio,
+                Math.min(
+                  64,
+                  (appearance.getX(index) * height * ratio * camera.projectionMatrix.elements[5]) /
+                    (-2 * view.z),
+                ),
+              )
+              const radiusX = diameter / (width * ratio)
+              const radiusY = diameter / (height * ratio)
+              expect([point.x, point.y, point.z, diameter].every(Number.isFinite)).toBe(true)
+              minimum = Math.min(minimum, point.x - radiusX)
+              maximum = Math.max(maximum, point.x + radiusX)
+              if (
+                point.x + radiusX > -1 &&
+                point.x - radiusX < 1 &&
+                point.y + radiusY > -1 &&
+                point.y - radiusY < 1 &&
+                Math.abs(point.z) <= 1 &&
+                appearance.getY(index) > 0
+              )
+                intersections += 1
+            }
+            expect(intersections).toBe(0)
+            if (pose.phase === 'distant') expect(maximum).toBeLessThan(-1)
+            else expect(minimum).toBeGreaterThan(1)
+          }
+        }
+      } finally {
+        team.dispose()
+        trail.dispose()
+      }
+    },
+  )
 })

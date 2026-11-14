@@ -21,7 +21,7 @@ export interface ISparkleWorkerCapabilities {
   isReducedMotion: boolean
 }
 
-/** Decides whether the worker transport is worth attempting; `false` simply leaves the main thread in charge. */
+/** Requires a worker for animation; unsupported browsers receive a static field. */
 export const canUseSparkleWorker = (capabilities: ISparkleWorkerCapabilities): boolean =>
   capabilities.hasWorker && capabilities.hasOffscreenCanvas && !capabilities.isReducedMotion
 
@@ -36,8 +36,33 @@ export const isSparkleWorkerMessage = (value: unknown): value is TSparkleWorkerO
 
   const type = Reflect.get(value, 'type')
 
-  if (type === ESparkleWorkerOutboundType.ready) {
+  if (
+    type === ESparkleWorkerOutboundType.ready ||
+    type === ESparkleWorkerOutboundType.initialized
+  ) {
     return true
+  }
+
+  const generation = Reflect.get(value, 'generation')
+  if (typeof generation !== 'number' || !Number.isSafeInteger(generation) || generation < 0)
+    return false
+
+  if (type === ESparkleWorkerOutboundType.performance) {
+    const sample = Reflect.get(value, 'sample')
+    if (typeof sample !== 'object' || sample === null) return false
+    const tier = Reflect.get(sample, 'tier')
+    const frameMs = Reflect.get(sample, 'frameMs')
+    const workMs = Reflect.get(sample, 'workMs')
+    return (
+      typeof tier === 'string' &&
+      KNOWN_TIERS.includes(tier) &&
+      typeof frameMs === 'number' &&
+      Number.isFinite(frameMs) &&
+      frameMs >= 0 &&
+      typeof workMs === 'number' &&
+      Number.isFinite(workMs) &&
+      workMs >= 0
+    )
   }
 
   if (type !== ESparkleWorkerOutboundType.tier) {
