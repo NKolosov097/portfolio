@@ -73,7 +73,7 @@ import { EAppearance } from '@/constants/theme.constants'
 /** Accessible switch that flips the visitor's stored appearance between winter and original. */
 export const AppearanceToggle = () => {
   const { t } = useTranslation()
-  const { appearance, setAppearance } = useContext(AppearanceContext)
+  const { appearance, isWinterSeason, setAppearance } = useContext(AppearanceContext)
 
   const isWinter = appearance === EAppearance.winter
 
@@ -81,6 +81,8 @@ export const AppearanceToggle = () => {
   const handleClick = () => {
     setAppearance(isWinter ? EAppearance.original : EAppearance.winter)
   }
+
+  if (!isWinterSeason) return null
 
   return (
     <button

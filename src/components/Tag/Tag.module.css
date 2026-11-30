@@ -23,6 +23,7 @@
   width: 14px;
   height: 14px;
   color: var(--g-color-line-brand);
+  transition: color 300ms ease-in-out;
 }
 
 .accent {
@@ -30,4 +31,10 @@
   height: 2px;
   border-radius: 1px;
   background: var(--g-color-line-brand);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .label svg {
+    transition-duration: 0s;
+  }
 }

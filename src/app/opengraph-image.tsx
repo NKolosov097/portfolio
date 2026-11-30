@@ -4,7 +4,7 @@ import { AUTHOR_JOB_TITLE, AUTHOR_NAME, AUTHOR_SKILLS, SITE_URL } from '@/consta
 
 /** Dimensions of the generated social-preview banner (the format expected by OG/Twitter). */
 export const size = {
-  width: 1200,
+  width: 1_200,
   height: 630,
 }
 

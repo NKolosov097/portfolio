@@ -187,7 +187,7 @@ body:has(.g-dropdown-menu__switcher-wrapper :focus-visible)
 }
 
 .g-text-input > .g-text-input__content > .g-text-input__label {
-  transition: color 0.25s ease-in-out;
+  transition: color 300ms ease-in-out;
 }
 
 .g-text-input:hover > .g-text-input__content,
@@ -430,5 +430,55 @@ footer,
     animation-iteration-count: 1;
     transition-duration: 0.01ms;
     scroll-behavior: auto;
+  }
+}
+
+/* Text owners interpolate once so descendants inherit the displayed seasonal color. */
+.g-color-text_color_brand,
+.g-link,
+.section-header {
+  transition: color 300ms ease-in-out;
+}
+
+body .g-popup__content {
+  transition:
+    color 300ms ease-in-out,
+    background-color 300ms ease-in-out;
+}
+
+/* Lazy Gravity styles need a body qualifier so their base rule cannot reset this timing. */
+body .g-button {
+  transition:
+    transform 0.1s ease-out,
+    color 300ms ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .g-color-text_color_brand,
+  .g-link,
+  .section-header,
+  body .g-popup__content,
+  body .g-button,
+  .g-text-input > .g-text-input__content > .g-text-input__label {
+    transition-duration: 0s;
+  }
+}
+
+@property --appearance-accent {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+
+body .g-button::before {
+  transition:
+    background-color 300ms ease-in-out,
+    border-color 300ms ease-in-out,
+    box-shadow 300ms ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body .g-button::before {
+    transition-duration: 0s;
   }
 }

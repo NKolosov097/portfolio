@@ -103,9 +103,9 @@ test.describe('aside avatar lightbox', () => {
   })
 
   const LIGHTBOX_VIEWPORTS = [
-    { width: 1440, height: 720 },
-    { width: 900, height: 1200 },
-    { width: 1280, height: 1024 },
+    { width: 1_440, height: 720 },
+    { width: 900, height: 1_200 },
+    { width: 1_280, height: 1_024 },
   ]
 
   for (const viewport of LIGHTBOX_VIEWPORTS) {

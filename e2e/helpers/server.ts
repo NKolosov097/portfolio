@@ -3,7 +3,7 @@ import { createRequire } from 'node:module'
 import net from 'node:net'
 import { resolve as resolvePath } from 'node:path'
 
-const DEFAULT_E2E_PORT = 3000
+const DEFAULT_E2E_PORT = 3_000
 const MAX_PORT = 65_535
 const READY_TIMEOUT_MS = 120_000
 const PROBE_INTERVAL_MS = 250

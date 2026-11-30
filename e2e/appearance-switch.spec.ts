@@ -1,18 +1,34 @@
 import { expect, test } from '@playwright/test'
 
+import { WINTER_DATE, WINTER_OPT_OUT } from './helpers/appearance'
+
 import { APPEARANCE_COOKIE_KEY, EAppearance } from '@/constants/theme.constants'
 
 // The idle-deferred sparkle chunk can mount after the default deadline on contended WebKit.
 const SPARKLE_MOUNT_TIMEOUT = 15_000
 
 test.describe('seasonal appearance', () => {
-  test('serves winter HTML and hydrates with an enabled appearance switch', async ({
+  // Freeze Date alone so visual animation and interaction clocks remain real.
+  test.beforeEach(async ({ page }) => {
+    await page.clock.setFixedTime(WINTER_DATE)
+  })
+
+  test('serves original HTML and hydrates winter with an enabled appearance switch', async ({
     page,
     request,
   }) => {
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    page.on('console', (message) => {
+      if (message.type() === 'error' && /hydration|did not match|#418/i.test(message.text())) {
+        errors.push(message.text())
+      }
+    })
     const response = await request.get('/')
     expect(response.ok()).toBe(true)
-    expect(await response.text()).toMatch(/<html\b[^>]*data-appearance="winter"/)
+    const html = await response.text()
+    expect(html).toMatch(/<html\b[^>]*data-appearance="original"/)
+    expect(html).not.toContain('data-testid="appearance-toggle-switch"')
 
     await page.goto('/')
 
@@ -22,6 +38,7 @@ test.describe('seasonal appearance', () => {
     })
     await expect(page.getByTestId('home-halloween-art')).toHaveCount(0)
     await expect(page.getByTestId('appearance-toggle-switch')).toBeEnabled()
+    expect(errors).toEqual([])
   })
 
   // Sample native corner transitions at a fixed time so theme switching cannot pass by snapping.
@@ -71,7 +88,8 @@ test.describe('seasonal appearance', () => {
   })
 
   for (const { value, expected } of [
-    { value: EAppearance.original, expected: EAppearance.original },
+    { value: WINTER_OPT_OUT, expected: EAppearance.original },
+    { value: EAppearance.original, expected: EAppearance.winter },
     { value: EAppearance.winter, expected: EAppearance.winter },
     { value: EAppearance.halloween, expected: EAppearance.winter },
     { value: 'unknown', expected: EAppearance.winter },
@@ -88,9 +106,7 @@ test.describe('seasonal appearance', () => {
       ])
       const response = await context.request.get('/')
       expect(response.ok()).toBe(true)
-      expect(await response.text()).toMatch(
-        new RegExp(`<html\\b[^>]*data-appearance="${expected}"`),
-      )
+      expect(await response.text()).toMatch(/<html\b[^>]*data-appearance="original"/)
 
       await page.goto('/')
       await expect(page.locator('html')).toHaveAttribute('data-appearance', expected)
@@ -108,7 +124,7 @@ test.describe('seasonal appearance', () => {
     })
   }
 
-  for (const width of [320, 390, 1440]) {
+  for (const width of [320, 390, 1_440]) {
     test(`keeps the language control, tabs and winter headings in bounds at ${width}px`, async ({
       page,
     }) => {

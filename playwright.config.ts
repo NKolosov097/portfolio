@@ -57,11 +57,11 @@ export default defineConfig({
     { name: 'foldable-cover-chrome', use: { ...devices['Galaxy Z Fold 7 Cover'] } },
     {
       name: 'tablet-firefox',
-      use: { ...devices['Desktop Firefox'], viewport: { width: 834, height: 1194 } },
+      use: { ...devices['Desktop Firefox'], viewport: { width: 834, height: 1_194 } },
     },
     {
       name: 'near-square-safari',
-      use: { ...devices['Desktop Safari'], viewport: { width: 984, height: 1016 } },
+      use: { ...devices['Desktop Safari'], viewport: { width: 984, height: 1_016 } },
     },
   ]),
   /**

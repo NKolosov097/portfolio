@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Form } from './Form'
 import { ELanguage } from '@/constants/header.constants'
-import { EAppearance } from '@/constants/theme.constants'
 import { I18nContext } from '@/contexts/i18'
 import { EContactField, EContactSubmissionStatus } from '@/home-sections/Contact/types/contact.type'
 import type { ContactSubmissionState } from '@/home-sections/Contact/types/submission.type'
@@ -175,7 +174,7 @@ beforeEach(async () => {
     root.render(
       createElement(
         Providers,
-        { initialLanguage: ELanguage.en, initialAppearance: EAppearance.original },
+        { initialLanguage: ELanguage.en },
         createElement(Form),
         createElement(LanguageControl),
       ),
@@ -194,11 +193,7 @@ describe('contact form accessibility', () => {
   it('keeps server-rendered controls disabled until hydration can receive their events', () => {
     const shell = document.createElement('div')
     shell.innerHTML = renderToString(
-      createElement(
-        Providers,
-        { initialLanguage: ELanguage.en, initialAppearance: EAppearance.original },
-        createElement(Form),
-      ),
+      createElement(Providers, { initialLanguage: ELanguage.en }, createElement(Form)),
     )
 
     const message = shell.querySelector<HTMLTextAreaElement>('#contact-message')
@@ -319,9 +314,9 @@ describe('contact form action state', () => {
     [
       'an oversized total',
       () => [
-        file('one.pdf', 'application/pdf', 4 * 1024 * 1024),
-        file('two.pdf', 'application/pdf', 4 * 1024 * 1024),
-        file('three.pdf', 'application/pdf', 3 * 1024 * 1024),
+        file('one.pdf', 'application/pdf', 4 * 1_024 * 1_024),
+        file('two.pdf', 'application/pdf', 4 * 1_024 * 1_024),
+        file('three.pdf', 'application/pdf', 3 * 1_024 * 1_024),
       ],
       'Attachments must be 10 MB or smaller in total.',
     ],

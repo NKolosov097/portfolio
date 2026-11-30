@@ -1,0 +1,703 @@
+﻿<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Снег на буквах</title>
+    <style>
+      @font-face {
+        font-family: 'Inter';
+        src: url('assets/font/Inter/Inter-Variable.woff2') format('woff2-variations');
+        font-weight: 100 900;
+        font-style: normal;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        min-width: 0;
+        background: #0c1118;
+        color: #cfd8e3;
+        font-family: 'Inter', system-ui, sans-serif;
+      }
+      .page {
+        padding: 24px 16px 64px;
+        max-width: 1440px;
+        margin: 0 auto;
+      }
+      h1,
+      h2,
+      h3 {
+        margin: 0;
+      }
+      h1.title {
+        color: #e7edf5;
+        font-size: 22px;
+        margin-bottom: 4px;
+      }
+      p.sub {
+        color: #8894a3;
+        font-size: 14px;
+        margin-top: 0;
+        margin-bottom: 32px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 20px;
+        min-width: 0;
+      }
+      @media (max-width: 760px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .panel {
+        background: radial-gradient(circle at 30% 0%, #141c28 0%, #0c1118 70%);
+        border: 1px solid #1e2834;
+        border-radius: 14px;
+        padding: clamp(16px, 3vw, 48px);
+        position: relative;
+        min-width: 0;
+      }
+      .panel .label {
+        font-size: 12px;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: #6f93b8;
+        margin-bottom: 4px;
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+      }
+      .panel .label.rec::after {
+        content: 'рекомендуется';
+        white-space: normal;
+        background: #1c3a52;
+        color: #8fd3ff;
+        border-radius: 6px;
+        padding: 2px 8px;
+        font-size: 10px;
+        text-transform: none;
+      }
+      .panel .desc {
+        font-size: 13px;
+        color: #8894a3;
+        margin: 0 0 22px;
+      }
+      @media (min-width: 761px) {
+        .panel .desc {
+          min-height: 3.2em;
+        }
+      }
+      .hero {
+        position: relative;
+        display: block;
+        padding-top: 0.3em;
+      }
+      .hero-line {
+        font-weight: 700;
+        font-size: clamp(52px, 17vw, 260px);
+        color: #8fd3ff;
+        line-height: 1.15;
+        letter-spacing: 0.01em;
+        display: block;
+      }
+      .letter {
+        position: relative;
+        display: inline-block;
+      }
+      .cap-svg {
+        position: absolute;
+        pointer-events: none;
+        filter: drop-shadow(0 1px 2px rgba(120, 190, 255, 0.35));
+      }
+      /* Gives hanging snow shaded undersides while preserving the halo on unaffected caps. */
+      .cap-svg:has([data-snow-inner-lip], [data-snow-hanging]) {
+        filter: none;
+      }
+      .cap-svg:has([data-snow-inner-lip], [data-snow-hanging])
+        > path:not([data-snow-inner-lip], [data-snow-hanging]) {
+        filter: drop-shadow(0 1px 2px rgba(120, 190, 255, 0.35));
+      }
+      .cap-svg > path[data-snow-inner-lip] {
+        fill: url(#snow-inner-fill);
+        filter: url(#snow-inner-contact);
+      }
+      .cap-svg > path[data-snow-hanging] {
+        fill: url(#snow-hanging-fill);
+        filter: url(#snow-hanging-contact);
+      }
+      .role {
+        font-size: 15px;
+        color: #6f7c8c;
+        margin-top: 10px;
+      }
+      .refs {
+        margin-top: 48px;
+        border-top: 1px solid #1e2834;
+        padding-top: 20px;
+        font-size: 13px;
+        color: #8894a3;
+        min-width: 0;
+      }
+      .refs h2 {
+        color: #e7edf5;
+        font-size: 15px;
+        margin-bottom: 10px;
+      }
+      .refs ul {
+        margin: 0;
+        padding-left: 18px;
+      }
+      .refs li {
+        margin-bottom: 6px;
+        overflow-wrap: anywhere;
+      }
+      .refs a {
+        color: #8fd3ff;
+        overflow-wrap: anywhere;
+      }
+      .refs .note {
+        margin-top: 12px;
+        font-style: italic;
+        color: #67727f;
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient
+          id="snow-inner-fill"
+          x1="0"
+          y1="0"
+          x2="0"
+          y2="1"
+          gradientUnits="objectBoundingBox"
+        >
+          <stop offset="0%" stop-color="#ffffff" />
+          <stop offset="35%" stop-color="#ffffff" />
+          <stop offset="60%" stop-color="#f1f7fb" />
+          <stop offset="82%" stop-color="#ddeaf4" />
+          <stop offset="100%" stop-color="#c1d5e5" />
+        </linearGradient>
+        <filter
+          id="snow-inner-contact"
+          x="-150%"
+          y="-100%"
+          width="400%"
+          height="350%"
+          color-interpolation-filters="sRGB"
+        >
+          <feTurbulence
+            type="fractalNoise"
+            baseFrequency=".7"
+            numOctaves="2"
+            seed="7"
+            result="noise"
+          />
+          <feComponentTransfer in="noise" result="grain">
+            <feFuncR type="linear" slope=".04" intercept=".96" />
+            <feFuncG type="linear" slope=".04" intercept=".96" />
+            <feFuncB type="linear" slope=".04" intercept=".96" />
+          </feComponentTransfer>
+          <feComposite in="grain" in2="SourceGraphic" operator="in" result="clippedGrain" />
+          <feBlend in="SourceGraphic" in2="clippedGrain" mode="multiply" result="textured" />
+          <feComposite in="textured" in2="SourceAlpha" operator="in" result="snow" />
+          <!-- Varies the powder rim only vertically within the overlap to retain stroke contact. -->
+          <feTurbulence
+            type="fractalNoise"
+            baseFrequency=".075"
+            numOctaves="2"
+            seed="13"
+            result="edgeNoise"
+          />
+          <feColorMatrix
+            in="edgeNoise"
+            type="matrix"
+            values="0 0 0 0 .5 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"
+            result="edgeMap"
+          />
+          <feDisplacementMap
+            in="snow"
+            in2="edgeMap"
+            scale="4"
+            xChannelSelector="R"
+            yChannelSelector="G"
+            result="powderEdge"
+          />
+          <feGaussianBlur in="powderEdge" stdDeviation=".35" result="softSnow" />
+          <feDropShadow
+            in="softSnow"
+            dx="0"
+            dy="9"
+            stdDeviation="9"
+            flood-color="#06111d"
+            flood-opacity=".25"
+          />
+        </filter>
+        <!-- Broad source-space shadows fall below the lips instead of outlining their edges. -->
+        <linearGradient
+          id="snow-hanging-fill"
+          x1="0"
+          y1="0"
+          x2="0"
+          y2="1"
+          gradientUnits="objectBoundingBox"
+        >
+          <stop offset="0%" stop-color="#ffffff" />
+          <stop offset="35%" stop-color="#ffffff" />
+          <stop offset="60%" stop-color="#f1f7fb" />
+          <stop offset="82%" stop-color="#ddeaf4" />
+          <stop offset="100%" stop-color="#c1d5e5" />
+        </linearGradient>
+        <filter
+          id="snow-hanging-contact"
+          x="-150%"
+          y="-100%"
+          width="400%"
+          height="350%"
+          color-interpolation-filters="sRGB"
+        >
+          <feDropShadow dx="0" dy="9" stdDeviation="9" flood-color="#06111d" flood-opacity=".25" />
+        </filter>
+      </defs>
+    </svg>
+    <div class="page">
+      <h1 class="title">Снег на буквах</h1>
+      <p class="sub">Вариант 4 · крупный просмотр снега и свесов.</p>
+
+      <div class="grid" id="grid"></div>
+
+      <div class="refs">
+        <h2>Использованные источники</h2>
+        <ul>
+          <li>
+            Nicolas Jesenberger, Responsive Snow Button —
+            <a
+              href="https://codepen.io/nicolasjesenberger/pen/YzBJVLw"
+              target="_blank"
+              rel="noopener"
+              >codepen.io/nicolasjesenberger/pen/YzBJVLw</a
+            >
+            (пример снежной шапки).
+          </li>
+          <li>
+            Robouk Designs, Snow capped text —
+            <a
+              href="https://robouk.com/tutorials/photoshop/snow_text"
+              target="_blank"
+              rel="noopener"
+              >robouk.com/tutorials/photoshop/snow_text</a
+            >
+            (форма шапки и слой тени снизу).
+          </li>
+          <li>
+            Glen Smith, Custom Snow Text —
+            <a
+              href="https://glensmith.co.uk/photoshop/tasks/custom-snow-text"
+              target="_blank"
+              rel="noopener"
+              >glensmith.co.uk/photoshop/tasks/custom-snow-text</a
+            >
+            (неравномерность по буквам).
+          </li>
+          <li>
+            Ardent Designs, Inkscape snow caps —
+            <a href="https://www.youtube.com/watch?v=q6XVk4Ed3Aw" target="_blank" rel="noopener"
+              >youtube.com/watch?v=q6XVk4Ed3Aw</a
+            >
+            (переходы формы шапки).
+          </li>
+        </ul>
+        <p class="note">Авторские пробы по мотивам этих референсов. Оригиналы — по ссылкам выше.</p>
+      </div>
+    </div>
+
+    <script>
+      // Reference text rendered as two lines, shared by every preview panel.
+      const LINES = ["I'm Nikita", 'Kolosov']
+
+      // Raster sampling constants: fixed glyph render size, its 1.15 line-height and a transparent margin for overshoot.
+      const RASTER_SIZE = 200
+      const RASTER_LINE_HEIGHT = 230
+      const RASTER_PADDING = 24
+      const INK_THRESHOLD = 128
+      const SCAN_STEP = 1
+      const TOP_BAND_PX = 20
+      const STEEP_JUMP_PX = 15
+      const OVERLAP_PX = 3
+      const MIN_RUN_POINTS = 3
+
+      // Caches each distinct glyph's sampled top-edge runs, since repeated letters (o, a, ...) share one outline.
+      const glyphOutlineCache = new Map()
+
+      // Creates a guarded canvas 2D context used both for glyph rasterization and ink sampling.
+      function createRasterContext() {
+        const canvas = document.createElement('canvas')
+        const ctx = canvas.getContext('2d')
+        return ctx || null
+      }
+
+      // Rasterizes one glyph at 200px Inter 700 and samples its upward-facing ink contour, split into disjoint runs.
+      function sampleGlyphOutline(ctx, ch) {
+        if (glyphOutlineCache.has(ch)) return glyphOutlineCache.get(ch)
+        ctx.font = `700 ${RASTER_SIZE}px Inter`
+        ctx.textBaseline = 'alphabetic'
+        const metrics = ctx.measureText(ch)
+        const ascent = metrics.fontBoundingBoxAscent ?? RASTER_SIZE * 0.97
+        const descent = metrics.fontBoundingBoxDescent ?? RASTER_SIZE * 0.24
+        const baseline = (RASTER_LINE_HEIGHT - ascent - descent) / 2 + ascent
+        const advance = Math.max(Math.ceil(metrics.width), 1)
+        const cw = advance + RASTER_PADDING * 2
+        const chPx = Math.ceil(RASTER_LINE_HEIGHT) + RASTER_PADDING * 2
+
+        const glyphCanvas = document.createElement('canvas')
+        glyphCanvas.width = cw
+        glyphCanvas.height = chPx
+        const gctx = glyphCanvas.getContext('2d')
+        const outline = { cw, chPx, padding: RASTER_PADDING, runs: [], cornerRuns: [] }
+        if (!gctx) {
+          glyphOutlineCache.set(ch, outline)
+          return outline
+        }
+        gctx.font = `700 ${RASTER_SIZE}px Inter`
+        gctx.textBaseline = 'alphabetic'
+        gctx.fillStyle = '#000'
+        gctx.fillText(ch, RASTER_PADDING, baseline + RASTER_PADDING)
+
+        const { data } = gctx.getImageData(0, 0, cw, chPx)
+        const columns = []
+        for (let x = 0; x < cw; x += SCAN_STEP) {
+          const transitions = []
+          let wasInk = false
+          for (let y = 0; y < chPx; y++) {
+            const alpha = data[(y * cw + x) * 4 + 3]
+            const isInk = alpha >= INK_THRESHOLD
+            if (isInk && !wasInk) transitions.push(y)
+            wasInk = isInk
+          }
+          if (transitions.length) columns.push({ x, y: transitions[0], transitions })
+        }
+        if (columns.length === 0) {
+          glyphOutlineCache.set(ch, outline)
+          return outline
+        }
+
+        const globalMinY = Math.min(...columns.map((p) => p.y))
+        const supported = columns.filter((p) => p.y <= globalMinY + TOP_BAND_PX)
+        outline.runs = splitIntoRuns(supported)
+        outline.recessRuns = splitIntoRuns(selectRecessPoints(columns, ch, globalMinY))
+        outline.cornerRuns = splitIntoRuns(selectCornerPoints(columns, ch, globalMinY))
+
+        glyphOutlineCache.set(ch, outline)
+        return outline
+      }
+
+      // Splits a list of per-column points into disjoint runs, breaking at missing columns or steep shoulder jumps.
+      function splitIntoRuns(points) {
+        const runs = []
+        let run = []
+        for (let i = 0; i < points.length; i++) {
+          const point = points[i]
+          const prev = run[run.length - 1]
+          const isAdjacent = prev && point.x - prev.x <= SCAN_STEP * 1.5
+          const isSmooth = prev && Math.abs(point.y - prev.y) <= STEEP_JUMP_PX
+          if (prev && (!isAdjacent || !isSmooth)) {
+            if (run.length >= MIN_RUN_POINTS) runs.push(run)
+            run = []
+          }
+          run.push(point)
+        }
+        if (run.length >= MIN_RUN_POINTS) runs.push(run)
+        return runs
+      }
+
+      // Picks supported snow sample points (N/k/t/v patches) from the full column profile, normalized to the glyph's own ink width.
+      // shortcut: retune when font/text changes.
+      function selectRecessPoints(columns, ch, globalMinY) {
+        if (ch === 't') {
+          return columns
+            .filter((c) => c.transitions.length > 0)
+            .map((c) => ({ x: c.x, y: c.transitions[0] }))
+            .filter((p) => p.y >= globalMinY + 20 && p.y <= globalMinY + 40)
+        }
+        const RECESS_RANGES = { N: [0.62, 0.78], k: [0.62, 0.92], v: [0.38, 0.62] }
+        const range = RECESS_RANGES[ch]
+        if (!range) return []
+        const inkXs = columns.map((c) => c.x)
+        const inkMinX = Math.min(...inkXs)
+        const inkSpan = Math.max(Math.max(...inkXs) - inkMinX, 1)
+        return columns
+          .filter((c) => c.transitions.length > 0)
+          .map((c) => ({ x: c.x, y: c.transitions[0] }))
+          .filter((p) => {
+            const normX = (p.x - inkMinX) / inkSpan
+            return normX >= range[0] && normX <= range[1]
+          })
+          .filter((p) => ch !== 'N' || p.y > globalMinY + TOP_BAND_PX)
+          .filter((p) => ch !== 'k' || p.y <= globalMinY + 60)
+      }
+
+      // Selects diagonal floors beside the retaining stems for the three corner snowbanks.
+      function selectCornerPoints(columns, ch, globalMinY) {
+        const range = { N: [0.52, 0.79], k: [0.2, 0.61], K: [0.2, 0.52] }[ch]
+        if (!range) return []
+        const inkMinX = columns[0].x
+        const inkSpan = Math.max(columns[columns.length - 1].x - inkMinX, 1)
+        return columns.filter((p) => {
+          const normX = (p.x - inkMinX) / inkSpan
+          return normX >= range[0] && normX <= range[1] && p.y > globalMinY + TOP_BAND_PX
+        })
+      }
+
+      // Smooths a sampled top-edge run with one quadratic-midpoint pass, avoiding a jagged pixel-stepped profile.
+      function smoothRun(values) {
+        return values.map((v, i, arr) => {
+          if (i === 0 || i === arr.length - 1) return v
+          return (arr[i - 1] + 2 * v + arr[i + 1]) / 4
+        })
+      }
+
+      // Builds the snow band for one contour run: a low half-ellipse capped by the run's own width, plus an optional rounded hanging lip.
+      // `fullness` modestly raises the width-limited depth ratio and overlap, used only for "Nikita" in the deep-snow variant.
+      function buildRunPath(run, cfg, seed, lip, fullness) {
+        const n = run.length
+        const span = Math.max(run[n - 1].x - run[0].x, 1)
+        const overlapPx = fullness ? 5 : OVERLAP_PX
+        const maxDepthPx = Math.min(cfg.depthEm * RASTER_SIZE, span * (fullness ? 0.3 : 0.24))
+        const moundPhase = (seed % 7) * 0.35
+        // Caps the snow mound to a low rounded profile, bounded by the run's own width so it never overgrows a short stroke.
+        const thicknessAt = (t) => {
+          const dome = Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2))
+          const variation = 0.94 + 0.06 * Math.cos(Math.PI * t * 2 + moundPhase)
+          const asymmetry = cfg.windswept ? 0.85 + 0.3 * (1 - t) : 1
+          return maxDepthPx * dome * variation * asymmetry
+        }
+        const lipDepthPx = lip ? Math.min(0.07 * RASTER_SIZE, span * 0.2) : 0
+        const lipHalfWidth = 0.16
+        // Shapes a small hanging lip attached to the mound, smoothly tapering to zero away from its center.
+        const bulgeAt = (t) => {
+          if (!lip) return 0
+          const d = (t - lip.center) / lipHalfWidth
+          if (Math.abs(d) >= 1) return 0
+          return lipDepthPx * Math.cos((Math.PI / 2) * d) ** 2
+        }
+        const bottom = run.map((p, i) => ({ x: p.x, y: p.y + overlapPx + bulgeAt(i / (n - 1)) }))
+        const topY = smoothRun(run.map((p, i) => p.y - thicknessAt(i / (n - 1))))
+        const top = run.map((p, i) => ({ x: p.x, y: topY[i] }))
+
+        const bottomPath = bottom.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x},${p.y}`).join(' ')
+        const topPath = top
+          .slice()
+          .reverse()
+          .map((p) => `L${p.x},${p.y}`)
+          .join(' ')
+        return { path: `${bottomPath} ${topPath} Z`, top, bottom }
+      }
+
+      // Adds a small attached lip while keeping the support endpoints and all samples outside its window unchanged.
+      function buildInnerLipBottom(run, center) {
+        const span = Math.max(run[run.length - 1].x - run[0].x, 1)
+        const depth = Math.min(RASTER_SIZE * 0.04, span * 0.25)
+        const distances = run.map((p) => ((p.x - run[0].x) / span - center) / 0.22)
+        const bottom = run.map((p, i) => ({
+          x: p.x,
+          y:
+            p.y +
+            OVERLAP_PX +
+            (Math.abs(distances[i]) < 1 ? depth * Math.cos((Math.PI / 2) * distances[i]) ** 2 : 0),
+        }))
+        const smoothed = smoothRun(smoothRun(bottom.map((p) => p.y)))
+        return bottom.map((p, i) => ({ ...p, y: Math.abs(distances[i]) < 1 ? smoothed[i] : p.y }))
+      }
+
+      // Keeps the original recess arch and adds a rounded lower lip only inside v.
+      function buildRecessPath(run, ch) {
+        const n = run.length
+        const span = Math.max(run[n - 1].x - run[0].x, 1)
+        const bottom =
+          ch === 'v'
+            ? buildInnerLipBottom(run, 0.5)
+            : run.map((p) => ({ x: p.x, y: p.y + OVERLAP_PX }))
+        const left = bottom[0]
+        const right = bottom[n - 1]
+        const crestY = Math.min(run[0].y, run[n - 1].y) - Math.min(0.045 * RASTER_SIZE, span * 0.35)
+        const bottomPath = bottom.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x},${p.y}`).join(' ')
+        return `${bottomPath} C ${right.x},${crestY} ${left.x},${crestY} ${left.x},${left.y} Z`
+      }
+
+      // Holds a rounded snowbank against its stem with a small attached lip along the diagonal floor.
+      function buildCornerPath(run, ch) {
+        const left = run[0]
+        const right = run[run.length - 1]
+        const span = right.x - left.x
+        const crestY = Math.min(left.y, right.y) - Math.min(8, span * 0.25)
+        const midX = (left.x + right.x) / 2
+        const bottomPath = buildInnerLipBottom(run, ch === 'k' ? 0.6 : 0.5)
+          .map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x},${p.y}`)
+          .join(' ')
+        if (ch === 'N') {
+          // Overlap the opaque stem so filtering and antialiasing cannot open a seam.
+          const wallX = right.x + 2 * OVERLAP_PX
+          return `${bottomPath} L${wallX},${right.y + OVERLAP_PX} L${wallX},${crestY + 3} Q${wallX},${crestY} ${wallX - 3},${crestY} C${midX},${crestY} ${left.x},${crestY} ${left.x},${left.y + OVERLAP_PX} Z`
+        }
+        const wallX = left.x - 1
+        return `${bottomPath} C${right.x},${crestY} ${midX},${crestY} ${wallX + 3},${crestY} Q${wallX},${crestY} ${wallX},${crestY + 3} L${wallX},${left.y + OVERLAP_PX} Z`
+      }
+
+      // Renders one glyph's span plus its absolutely-positioned contour-following snow SVG, or plain text without a canvas context.
+      // `isFull` marks "Nikita" glyphs in the deep-snow variant, which get a modestly fuller cap via buildRunPath's fullness flag.
+      // `hasExtraLip` selects one broad supporting run for the two position-specific hanging lips.
+      function renderGlyph(ch, cfg, ctx, isFull, hasExtraLip) {
+        if (ch === ' ') return ' '
+        if (!ctx) return `<span class="letter" aria-hidden="true">${ch}</span>`
+        const outline = sampleGlyphOutline(ctx, ch)
+        if (outline.runs.length === 0) {
+          return `<span class="letter" aria-hidden="true">${ch}</span>`
+        }
+        const seed = ch.charCodeAt(0)
+        const lipCenter = { m: 0.7, a: 0.68, s: 0.28 }[ch]
+        // The widest run supports the added lip without hanging from m's narrow first stroke.
+        const extraLipRun = hasExtraLip
+          ? outline.runs.reduce((widest, run) =>
+              run[run.length - 1].x - run[0].x > widest[widest.length - 1].x - widest[0].x
+                ? run
+                : widest,
+            )
+          : null
+        const paths = outline.runs
+          .map((run, i) => {
+            const span = run[run.length - 1].x - run[0].x
+            const wantsLip = cfg.key !== 'dusting' && i === 0 && lipCenter !== undefined
+            const hasRunLip = run === extraLipRun
+            const lip = hasRunLip
+              ? { center: ch === 'm' ? 0.77 : 0.73 }
+              : wantsLip && span >= RASTER_SIZE * 0.14
+                ? { center: lipCenter }
+                : null
+            const { path } = buildRunPath(run, cfg, seed + i, lip, isFull)
+            return `<path d="${path}" fill="${cfg.fill}" opacity="${cfg.opacity}"${hasRunLip ? ` data-snow-extra-lip="${ch}"` : ''}${cfg.key === 'deep-snow' && lip !== null ? ` data-snow-hanging="${ch}"` : ''}/>`
+          })
+          .join('')
+        // Slope patches follow the ink contour instead of leveling across the diagonal.
+        const recessPaths =
+          cfg.key === 'deep-snow' && ch !== 'N' && outline.recessRuns.length
+            ? outline.recessRuns
+                .map(
+                  (run) =>
+                    `<path d="${ch === 'N' || ch === 'k' ? buildRunPath(run, cfg, seed, null, false).path : buildRecessPath(run, ch)}" fill="${cfg.fill}" opacity="${cfg.opacity}" data-snow-pocket="${ch}"${ch === 'v' ? ` data-snow-inner-lip="${ch}"` : ''}/>`,
+                )
+                .join('')
+            : ''
+        const cornerPaths =
+          cfg.key === 'deep-snow'
+            ? outline.cornerRuns
+                .map(
+                  (run) =>
+                    `<path d="${buildCornerPath(run, ch)}" fill="${cfg.fill}" opacity="${cfg.opacity}" data-snow-corner="${ch}" data-snow-pocket="${ch}" data-snow-inner-lip="${ch}"/>`,
+                )
+                .join('')
+            : ''
+        const offsetEm = (-outline.padding / RASTER_SIZE).toFixed(3)
+        const widthEm = (outline.cw / RASTER_SIZE).toFixed(3)
+        const heightEm = (outline.chPx / RASTER_SIZE).toFixed(3)
+        return (
+          `<span class="letter" aria-hidden="true">${ch}` +
+          `<svg class="cap-svg" aria-hidden="true" focusable="false" ` +
+          `style="width:${widthEm}em;height:${heightEm}em;top:${offsetEm}em;left:${offsetEm}em" ` +
+          `viewBox="0 0 ${outline.cw} ${outline.chPx}">${paths}${recessPaths}${cornerPaths}</svg>` +
+          `</span>`
+        )
+      }
+
+      // Produces both display lines, targeting fullness and extra lips by their exact deep-snow letter positions.
+      function renderVariant(cfg, ctx) {
+        return LINES.map(
+          (line, lineIndex) =>
+            `<span class="hero-line">${[...line]
+              .map((ch, charIndex) => {
+                const isFull = cfg.key === 'deep-snow' && lineIndex === 0 && charIndex >= 4
+                const hasExtraLip =
+                  cfg.key === 'deep-snow' &&
+                  ((lineIndex === 0 && charIndex === 2) || (lineIndex === 1 && charIndex === 1))
+                return renderGlyph(ch, cfg, ctx, isFull, hasExtraLip)
+              })
+              .join('')}</span>`,
+        ).join('')
+      }
+
+      // Defines the four distinct snow treatments shown side by side, sized in em so they scale with the clamp()'d font-size.
+      const VARIANTS = [
+        {
+          key: 'dusting',
+          title: 'Лёгкая пороша',
+          rec: false,
+          desc: 'Едва заметная кромка снега на верхней грани каждой буквы.',
+          depthEm: 3 / 56,
+          fill: '#e8f4fc',
+          opacity: 0.55,
+          windswept: false,
+        },
+        {
+          key: 'soft-caps',
+          title: 'Мягкие шапки',
+          rec: false,
+          desc: 'Округлые объёмные шапки на каждой букве с мягкой плотной текстурой снега.',
+          depthEm: 8 / 56,
+          fill: '#f3faff',
+          opacity: 0.92,
+          windswept: false,
+        },
+        {
+          key: 'drifts',
+          title: 'Снежные заносы',
+          rec: false,
+          desc: 'Асимметричные сугробы: левая сторона каждой буквы приподнята ветром.',
+          depthEm: 7 / 56,
+          fill: '#eef7ff',
+          opacity: 0.85,
+          windswept: true,
+        },
+        {
+          key: 'deep-snow',
+          title: 'Глубокий мягкий снег',
+          rec: false,
+          desc: 'Плотные округлые шапки и небольшие мягкие свесы.',
+          depthEm: 12 / 56,
+          fill: '#ffffff',
+          opacity: 0.96,
+          windswept: false,
+        },
+      ]
+
+      // Mounts only the enlarged fourth preview after Inter is ready for accurate outline sampling.
+      function mount() {
+        const ctx = createRasterContext()
+        const grid = document.getElementById('grid')
+        VARIANTS.filter((cfg) => cfg.key === 'deep-snow').forEach((cfg) => {
+          const section = document.createElement('section')
+          section.className = 'panel'
+          section.innerHTML =
+            `<h2 class="label${cfg.rec ? ' rec' : ''}">${cfg.title}</h2>` +
+            `<p class="desc">${cfg.desc}</p>` +
+            `<h3 class="hero" aria-label="I'm Nikita Kolosov">${renderVariant(cfg, ctx)}</h3>` +
+            `<div class="role" aria-hidden="true">Software Engineer</div>`
+          grid.appendChild(section)
+        })
+      }
+
+      // Waits for Inter to finish loading before measuring glyph ink, otherwise canvas metrics would use a fallback font.
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(mount)
+      } else {
+        mount()
+      }
+    </script>
+  </body>
+</html>

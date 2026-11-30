@@ -1,6 +1,6 @@
 export const PHONE = '+7-(700)-800-40-32'
 export const EMAIL = 'N.Kolosov097@gmail.com'
-export const BIRTH_DATE = new Date(2003, 0, 31)
+export const BIRTH_DATE = new Date(2_003, 0, 31)
 
 /** Public URL of the owner's downloadable CV (served from `public/assets/cv`). */
 export const CV_PATH = '/assets/cv/cv-nikita-kolosov.pdf'

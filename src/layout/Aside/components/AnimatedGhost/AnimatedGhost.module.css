@@ -16,24 +16,24 @@
 /* Lets the sway and breathe transforms spill past the 16x16 viewBox without clipping. */
 .ghost {
   overflow: visible;
-  animation: ghost-bob 3.2s ease-in-out infinite;
+  animation: winter-bob 3s ease-in-out -1.5s infinite;
 }
 
 .tickleBody {
-  transform-box: fill-box;
-  transform-origin: center;
+  transform-box: view-box;
+  transform-origin: 8px 8px;
 }
 
 .sway {
-  transform-box: fill-box;
-  transform-origin: 50% 18%;
-  animation: ghost-sway 5.1s ease-in-out infinite;
+  transform-box: view-box;
+  transform-origin: 8px 2.6px;
+  animation: winter-sway 6s ease-in-out infinite;
 }
 
 .breathe {
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
-  animation: ghost-breathe 3.2s ease-in-out infinite;
+  transform-box: view-box;
+  transform-origin: 8px 15px;
+  animation: winter-breathe 3s ease-in-out -1.5s infinite;
 }
 
 .eyeLook {
@@ -46,29 +46,25 @@
   animation: blink 5s ease-in-out infinite;
 }
 
-/* Distinct winter names restart idle and accessory tracks together after appearance changes. */
-.ghost.winter {
-  animation-name: winter-bob;
-  animation-duration: 3s;
-  animation-delay: -1.5s;
-}
-
-.winter .breathe {
-  animation-name: winter-breathe;
-  animation-duration: 3s;
-  animation-delay: -1.5s;
-}
-
-.winter .sway {
-  animation-name: winter-sway;
-  animation-duration: 6s;
-  animation-delay: 0s;
-}
-
 .winterHat,
+.winterCarry,
 .winterHand,
 .winterHandReveal {
   transform-box: view-box;
+}
+
+.winterCarry {
+  transform-origin: 8px 4.55px;
+}
+
+/* The server-selected original appearance must be complete before the controller hydrates. */
+:global(html[data-appearance='original']) .ghost:not([data-winter-state]) .winterCarry {
+  opacity: 0;
+}
+
+:global(html[data-appearance='original']) .ghost:not([data-winter-state]) .winterHat {
+  transform: translateY(-12px);
+  animation: none;
 }
 
 .winterHat {
@@ -87,11 +83,11 @@
   animation: winter-hand-reveal 12s steps(1, end) infinite;
 }
 
-/* The fall at 65% now coincides with the second lower-right ascent at 7.5 seconds. */
+/* The fully slipped pose at 76% meets the second lower-right stop at 7.5 seconds. */
 .winterHat,
 .winterHand,
 .winterHandReveal {
-  animation-delay: -0.3s;
+  animation-delay: -1.62s;
 }
 
 @keyframes winter-bob {
@@ -194,43 +190,6 @@
   78%,
   89% {
     transform: translateX(-23px);
-  }
-}
-
-@keyframes ghost-bob {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-
-  50% {
-    transform: translateY(-4px);
-  }
-}
-
-@keyframes ghost-sway {
-  0%,
-  100% {
-    transform: rotate(0deg);
-  }
-
-  25% {
-    transform: rotate(-3.5deg);
-  }
-
-  75% {
-    transform: rotate(3.5deg);
-  }
-}
-
-@keyframes ghost-breathe {
-  0%,
-  100% {
-    transform: scale(1.03, 0.97);
-  }
-
-  50% {
-    transform: scale(0.98, 1.02);
   }
 }
 
@@ -396,9 +355,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ghost.winter,
-  .winter .sway,
-  .winter .breathe,
   .ghost,
   .sway,
   .breathe,

@@ -38,6 +38,7 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--g-color-line-brand);
+  transition: color 300ms ease-in-out;
 }
 
 .title {
@@ -56,5 +57,11 @@
   .card:hover,
   .card:focus-visible {
     transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .source {
+    transition-duration: 0s;
   }
 }

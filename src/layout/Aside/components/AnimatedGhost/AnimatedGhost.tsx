@@ -7,6 +7,8 @@ import {
   startGhostTickle,
 } from '@/layout/Aside/components/AnimatedGhost/ghostTickle'
 
+import { createWinterGesture, type IWinterGesture } from './winterGesture'
+
 import { EAppearance } from '@/constants/theme.constants'
 import { AppearanceContext } from '@/contexts/appearance'
 
@@ -39,6 +41,15 @@ export const AnimatedGhost = ({ width = 50, height = 50 }: IAnimatedGhostProps) 
   const lanternId = useId()
   const { appearance } = useContext(AppearanceContext)
   const [isLanternReady, setIsLanternReady] = useState(false)
+  const ghostRef = useRef<SVGSVGElement>(null)
+  const winterHatRef = useRef<SVGGElement>(null)
+  const winterClipRef = useRef<SVGRectElement>(null)
+  const winterHandRef = useRef<SVGGElement>(null)
+  const winterRevealRef = useRef<SVGRectElement>(null)
+  const winterCarryRef = useRef<SVGGElement>(null)
+  const winterDepthRef = useRef<SVGGElement>(null)
+  const winterGestureRef = useRef<IWinterGesture | null>(null)
+  const initialWinterRef = useRef(appearance === EAppearance.winter)
   const inertiaRef = useRef<SVGGElement>(null)
   const travelRef = useRef<SVGGElement>(null)
   const depthRef = useRef<SVGGElement>(null)
@@ -54,6 +65,32 @@ export const AnimatedGhost = ({ width = 50, height = 50 }: IAnimatedGhostProps) 
   const eyesRef = useRef<SVGGElement>(null)
   const activeRunRef = useRef<IGhostTickleRun | null>(null)
   const runIdRef = useRef(0)
+
+  // Keep one accessory controller alive while the body and its idle epoch remain mounted.
+  useEffect(() => {
+    const ghost = ghostRef.current
+    const hat = winterHatRef.current
+    const clip = winterClipRef.current
+    const hand = winterHandRef.current
+    const reveal = winterRevealRef.current
+    const depth = winterDepthRef.current
+    const carry = winterCarryRef.current
+    if (!ghost || !hat || !clip || !hand || !reveal || !depth || !carry) return
+    const gesture = createWinterGesture(
+      { ghost, hat, clip, hand, reveal, depth, carry },
+      initialWinterRef.current,
+    )
+    winterGestureRef.current = gesture
+    return () => {
+      gesture.cancel()
+      winterGestureRef.current = null
+    }
+  }, [])
+
+  // Appearance changes reverse only the current accessory motion.
+  useEffect(() => {
+    winterGestureRef.current?.setWearing(appearance === EAppearance.winter)
+  }, [appearance])
 
   // Probe after hydration because an SVG image can fail before React attaches event handlers.
   useEffect(() => {
@@ -302,6 +339,7 @@ export const AnimatedGhost = ({ width = 50, height = 50 }: IAnimatedGhostProps) 
       onClick={handleTickle}
     >
       <svg
+        ref={ghostRef}
         width={width}
         height={height}
         viewBox="0 0 16 16"
@@ -309,50 +347,63 @@ export const AnimatedGhost = ({ width = 50, height = 50 }: IAnimatedGhostProps) 
         xmlns="http://www.w3.org/2000/svg"
         aria-hidden="true"
         data-testid="aside-ghost"
-        className={
-          appearance === EAppearance.winter ? `${styles.ghost} ${styles.winter}` : styles.ghost
-        }
+        className={styles.ghost}
       >
         <defs>
-          {appearance === EAppearance.winter && (
-            <>
-              <radialGradient id={`${lanternId}-winter-red`} cx="30%" cy="20%" r="80%">
-                <stop offset="0%" stopColor="#ff7580" />
-                <stop offset="50%" stopColor="#d93645" />
-                <stop offset="100%" stopColor="#951b34" />
-              </radialGradient>
-              <linearGradient id={`${lanternId}-winter-white`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#fff" />
-                <stop offset="65%" stopColor="#f1eeee" />
-                <stop offset="100%" stopColor="#bfc2c7" />
-              </linearGradient>
-              <radialGradient id={`${lanternId}-winter-pompom`} cx="30%" cy="25%" r="75%">
-                <stop offset="0%" stopColor="#fff" />
-                <stop offset="55%" stopColor="#eef2f5" />
-                <stop offset="100%" stopColor="#b8c6d1" />
-              </radialGradient>
-              <clipPath id={`${lanternId}-winter-outline`} clipPathUnits="userSpaceOnUse">
-                <rect
-                  x="-8"
-                  y="5.3"
-                  width="32"
-                  height="32"
-                  className={styles.winterHat}
-                  data-testid="aside-ghost-winter-clip"
-                />
-              </clipPath>
-              <clipPath id={`${lanternId}-winter-hand-reveal`} clipPathUnits="userSpaceOnUse">
-                <rect
-                  x="15"
-                  y="-8"
-                  width="32"
-                  height="40"
-                  className={styles.winterHandReveal}
-                  data-testid="aside-ghost-winter-hand-reveal"
-                />
-              </clipPath>
-            </>
-          )}
+          <radialGradient id={`${lanternId}-winter-red`} cx="30%" cy="20%" r="80%">
+            <stop offset="0%" stopColor="#ff7580" />
+            <stop offset="50%" stopColor="#d93645" />
+            <stop offset="100%" stopColor="#951b34" />
+          </radialGradient>
+          <linearGradient id={`${lanternId}-winter-white`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#fff" />
+            <stop offset="65%" stopColor="#f1eeee" />
+            <stop offset="100%" stopColor="#bfc2c7" />
+          </linearGradient>
+          <radialGradient id={`${lanternId}-winter-pompom`} cx="30%" cy="25%" r="75%">
+            <stop offset="0%" stopColor="#fff" />
+            <stop offset="55%" stopColor="#eef2f5" />
+            <stop offset="100%" stopColor="#b8c6d1" />
+          </radialGradient>
+          <clipPath id={`${lanternId}-winter-outline`} clipPathUnits="userSpaceOnUse">
+            <rect
+              ref={winterClipRef}
+              x="-8"
+              y="5.3"
+              width="32"
+              height="32"
+              className={styles.winterHat}
+              data-testid="aside-ghost-winter-clip"
+            />
+          </clipPath>
+          <clipPath id={`${lanternId}-winter-hand-reveal`} clipPathUnits="userSpaceOnUse">
+            <rect
+              ref={winterRevealRef}
+              x="15"
+              y="-8"
+              width="32"
+              height="40"
+              className={styles.winterHandReveal}
+              data-testid="aside-ghost-winter-hand-reveal"
+            />
+          </clipPath>
+          <mask
+            id={`${lanternId}-winter-rear`}
+            className={styles.lanternMask}
+            maskUnits="userSpaceOnUse"
+            x="-20"
+            y="-20"
+            width="64"
+            height="64"
+          >
+            <rect x="-20" y="-20" width="64" height="64" fill="white" />
+            <g ref={winterDepthRef} opacity="0" data-testid="aside-ghost-winter-depth">
+              <path
+                fill="black"
+                d="M10.225 14.407l.686-.859h.001l.144-.18.618-.772a.255.255 0 0 1 .402.006l.593.79.139.185v.001l.392.522a1 1 0 0 0 1.8-.6V8A7 7 0 1 0 1 8v5.399a1.101 1.101 0 0 0 1.806.846l2.61-2.175a.3.3 0 0 1 .424.038l1.936 2.323a1.58 1.58 0 0 0 2.449-.024Z"
+              />
+            </g>
+          </mask>
           <image
             key={lanternSource}
             id={`${lanternId}-image`}
@@ -395,11 +446,7 @@ export const AnimatedGhost = ({ width = 50, height = 50 }: IAnimatedGhostProps) 
             <g className={styles.breathe}>
               <path
                 data-testid="aside-ghost-outline"
-                clipPath={
-                  appearance === EAppearance.winter
-                    ? `url(#${lanternId}-winter-outline)`
-                    : undefined
-                }
+                clipPath={`url(#${lanternId}-winter-outline)`}
                 fill="currentColor"
                 fillRule="evenodd"
                 clipRule="evenodd"
@@ -412,9 +459,17 @@ export const AnimatedGhost = ({ width = 50, height = 50 }: IAnimatedGhostProps) 
                   <circle cx="11" cy="7" r="0.7" fill="currentColor" />
                 </g>
               </g>
-              {appearance === EAppearance.winter && (
-                <>
-                  <g className={styles.winterHat} data-testid="aside-ghost-winter-hat">
+              <g mask={`url(#${lanternId}-winter-rear)`}>
+                <g
+                  ref={winterCarryRef}
+                  className={styles.winterCarry}
+                  data-testid="aside-ghost-winter-carry"
+                >
+                  <g
+                    ref={winterHatRef}
+                    className={styles.winterHat}
+                    data-testid="aside-ghost-winter-hat"
+                  >
                     <path
                       d="M2 4.25C1.65 2.65 2.1.45 3.8-.6C5.85-1.9 9.25-1.5 11.15.15C12.65 1.45 13.25 3.25 14.2 3.85C13.8 4.65 12.2 4.7 11.7 4.15Q7.5 4.8 2 4.25Z"
                       fill="#dc2429"
@@ -453,7 +508,11 @@ export const AnimatedGhost = ({ width = 50, height = 50 }: IAnimatedGhostProps) 
                     />
                   </g>
                   <g clipPath={`url(#${lanternId}-winter-hand-reveal)`}>
-                    <g className={styles.winterHand} data-testid="aside-ghost-winter-hand">
+                    <g
+                      ref={winterHandRef}
+                      className={styles.winterHand}
+                      data-testid="aside-ghost-winter-hand"
+                    >
                       <path
                         d="M13.55 10.6l-.4-.55Q13 9.75 13.25 9.62q.2-.07.4.21l-.05-.28C13.5 8.9 14.65 8.85 14.8 9.5l.15 1.05Z"
                         fill={`url(#${lanternId}-winter-red)`}
@@ -470,8 +529,8 @@ export const AnimatedGhost = ({ width = 50, height = 50 }: IAnimatedGhostProps) 
                       />
                     </g>
                   </g>
-                </>
-              )}
+                </g>
+              </g>
             </g>
           </g>
 

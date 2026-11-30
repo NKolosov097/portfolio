@@ -31,7 +31,7 @@ for (const route of ROUTES) {
     page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`))
 
     await page.goto(route, { waitUntil: 'networkidle' })
-    await page.waitForTimeout(1500)
+    await page.waitForTimeout(1_500)
 
     expect(errors, errors.join('\n\n')).toHaveLength(0)
   })

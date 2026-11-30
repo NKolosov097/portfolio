@@ -19,6 +19,7 @@
   text-align: center;
   border-radius: 1.2rem;
   box-shadow: 0 0 15px 5px color-mix(in srgb, var(--winter-frost, #fff) 15%, transparent);
+  transition: box-shadow 300ms ease-in-out;
 }
 
 .lightboxContent {
@@ -56,4 +57,10 @@
 .lightboxClose svg {
   width: 20px;
   height: 20px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .avatar {
+    transition-duration: 0s;
+  }
 }

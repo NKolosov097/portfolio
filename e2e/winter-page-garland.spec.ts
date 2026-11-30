@@ -1,5 +1,7 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
 
+import { WINTER_DATE, WINTER_OPT_OUT } from './helpers/appearance'
+
 import { APPEARANCE_COOKIE_KEY, EAppearance } from '@/constants/theme.constants'
 
 /** Cover both published articles and the independent root/article not-found views. */
@@ -132,6 +134,11 @@ async function headerGeometry(page: Page) {
 }
 
 test.describe('winter page garland', () => {
+  // Preserve native motion timing while making the seasonal controls deterministic.
+  test.beforeEach(async ({ page }) => {
+    await page.clock.setFixedTime(WINTER_DATE)
+  })
+
   test('pins attachments while the hanging sections rebound and lifts while visible', async ({
     page,
   }) => {
@@ -216,7 +223,7 @@ test.describe('winter page garland', () => {
   test('stays at the viewport top while scrolling beyond the content width limit', async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 1920, height: 851 })
+    await page.setViewportSize({ width: 1_920, height: 851 })
     await page.goto('/articles/two-states-are-enough')
     await expect(page.getByTestId('article-content-two-states-are-enough')).toBeVisible()
     await expectViewportGarland(page)
@@ -232,7 +239,8 @@ test.describe('winter page garland', () => {
       baseURL,
     }) => {
       if (!baseURL) throw new Error('Expected the configured test origin.')
-      await context.addCookies([{ name: APPEARANCE_COOKIE_KEY, value: appearance, url: baseURL }])
+      const value = appearance === EAppearance.original ? WINTER_OPT_OUT : appearance
+      await context.addCookies([{ name: APPEARANCE_COOKIE_KEY, value, url: baseURL }])
       await page.goto('/')
 
       const decoration = page.getByTestId('winter-page-garland')

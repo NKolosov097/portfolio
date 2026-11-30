@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { clickWhenSettled } from './helpers/interaction'
+import { WINTER_DATE } from './helpers/appearance'
 
 import { APPEARANCE_COOKIE_KEY, EAppearance } from '@/constants/theme.constants'
 
@@ -39,6 +40,7 @@ test.describe('profile drawer on narrow viewports', () => {
     baseURL,
   }) => {
     if (!baseURL) throw new Error('Expected a configured base URL for appearance cookies.')
+    await page.clock.setFixedTime(WINTER_DATE)
     await context.addCookies([
       { name: APPEARANCE_COOKIE_KEY, value: EAppearance.winter, url: new URL('/', baseURL).href },
     ])

@@ -16,11 +16,11 @@ Use weight `max(0,1-d)^2 * smoothstep(0.115,0.125,X)`. The smooth X transition a
 
 The cloth surface is one connected component, 1,512 vertices, with bounds X [-0.252509,0.186556], Y [1.516238,1.905092], Z [-0.160532,0.160491]. The fur surface has three position-connected components:
 
-| Part | Vertices | X bounds | Y bounds |
-| --- | ---: | --- | --- |
-| Inner lining | 140 | [-0.131330,0.156670] | [1.510846,1.526846] |
-| Brim | 1,027 | [-0.188801,0.214934] | [1.470000,1.567693] |
-| Pompom | 440 | [-0.294934,-0.190539] | [1.555073,1.652424] |
+| Part         | Vertices | X bounds              | Y bounds            |
+| ------------ | -------: | --------------------- | ------------------- |
+| Inner lining |      140 | [-0.131330,0.156670]  | [1.510846,1.526846] |
+| Brim         |    1,027 | [-0.188801,0.214934]  | [1.470000,1.567693] |
+| Pompom       |      440 | [-0.294934,-0.190539] | [1.555073,1.652424] |
 
 The safe asset-specific pompom discriminator is `X < -0.1895`; it separates all pompom vertices from every brim/lining vertex. Keep the latter exactly stationary relative to the head. A Y-only mask would wrongly move the brim and miss the hanging tip.
 

@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
 
 import { revealAside } from './helpers/aside'
+import { WINTER_DATE, WINTER_OPT_OUT } from './helpers/appearance'
 
 import en from '@public/locales/en.json'
 
@@ -114,7 +115,7 @@ async function expectPageFocus(page: Page) {
           wrapperBorder: inputPaint?.borderBottom,
         }
       }
-      const deadline = performance.now() + 1000
+      const deadline = performance.now() + 1_000
       let paint = readPaint()
       while (
         paint.hasFocus &&
@@ -145,11 +146,17 @@ async function expectPageFocus(page: Page) {
 test.describe('consistent keyboard focus', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
+  // Keep both appearances available without freezing focus and layout animation timers.
+  test.beforeEach(async ({ page }) => {
+    await page.clock.setFixedTime(WINTER_DATE)
+  })
+
   for (const appearance of [EAppearance.winter, EAppearance.original]) {
     test.describe(appearance, () => {
       test.beforeEach(async ({ context, baseURL }) => {
         if (!baseURL) throw new Error('Focus tests require the configured app origin.')
-        await context.addCookies([{ name: APPEARANCE_COOKIE_KEY, value: appearance, url: baseURL }])
+        const value = appearance === EAppearance.original ? WINTER_OPT_OUT : appearance
+        await context.addCookies([{ name: APPEARANCE_COOKIE_KEY, value, url: baseURL }])
       })
 
       for (const route of ROUTES) {

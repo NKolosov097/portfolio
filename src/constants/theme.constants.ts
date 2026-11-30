@@ -15,14 +15,35 @@ export const enum EAppearance {
   halloween = 'halloween',
 }
 
-/** Cookie key used to persist the visitor's manually selected appearance across sessions. */
+/** Cookie key used to remember an opt-out for one winter. */
 export const APPEARANCE_COOKIE_KEY = 'portfolio-appearance'
 
-/**
- * Resolves the visitor's appearance server-side from the persistence cookie. Winter is this
- * release's default, so only an explicit `original` cookie value opts back out - a cookie left over
- * from the archived Halloween season resolves to winter like any other unrecognised value.
- */
-export function resolveRequestAppearance(cookieAppearance: string | null | undefined): EAppearance {
-  return cookieAppearance === EAppearance.original ? EAppearance.original : EAppearance.winter
+/** Identifies winter by its December start year using the visitor's local calendar. */
+export function getWinterSeason(date: Date): number | null {
+  const month = date.getMonth()
+  if (month === 11) return date.getFullYear()
+  return month < 2 ? date.getFullYear() - 1 : null
 }
+
+/** Only the current winter's scoped opt-out overrides the local calendar. */
+export function resolveCalendarAppearance(
+  date: Date,
+  cookieAppearance?: string | null,
+): EAppearance {
+  const season = getWinterSeason(date)
+  return season !== null && cookieAppearance !== `original-${season}`
+    ? EAppearance.winter
+    : EAppearance.original
+}
+
+/** Runs before body paint; the static source is permitted by the app's existing inline-script CSP. */
+export const APPEARANCE_BOOTSTRAP_SCRIPT = `(() => {
+  const date = new Date();
+  const month = date.getMonth();
+  const season = month === 11 ? date.getFullYear() : month < 2 ? date.getFullYear() - 1 : null;
+  let optedOut = false;
+  try {
+    optedOut = document.cookie.split(/;\\s*/).includes('${APPEARANCE_COOKIE_KEY}=original-' + season);
+  } catch {}
+  document.documentElement.dataset.appearance = season !== null && !optedOut ? 'winter' : 'original';
+})();`

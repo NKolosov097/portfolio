@@ -1,8 +1,8 @@
 import { z } from 'zod'
 
 export const MAX_CONTACT_ATTACHMENTS = 3
-export const MAX_CONTACT_ATTACHMENT_BYTES = 5 * 1024 * 1024
-export const MAX_CONTACT_ATTACHMENT_TOTAL_BYTES = 10 * 1024 * 1024
+export const MAX_CONTACT_ATTACHMENT_BYTES = 5 * 1_024 * 1_024
+export const MAX_CONTACT_ATTACHMENT_TOTAL_BYTES = 10 * 1_024 * 1_024
 export const CONTACT_ATTACHMENT_TYPES = ['application/pdf', 'image/jpeg', 'image/png'] as const
 
 export type ContactAttachmentType = (typeof CONTACT_ATTACHMENT_TYPES)[number]

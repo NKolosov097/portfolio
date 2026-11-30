@@ -15,6 +15,7 @@ import { Tag } from '@/components/Tag/Tag'
 import { Sparkle } from '@/home-sections/Home/components/Sparkle/Sparkle'
 import { SnowText } from '@/home-sections/Home/components/SnowText/SnowText'
 import { SantaFlight } from '@/home-sections/Home/components/SantaFlight/SantaFlight'
+import { WinterTree } from '@/home-sections/Home/components/WinterTree/WinterTree'
 import { cancelIdle, requestIdle } from '@/helpers/idleCallback'
 import { ESparkleFieldPreset } from '@/home-sections/Home/types/home.type'
 
@@ -91,6 +92,11 @@ export const Home = () => {
       </h2>
 
       <h3 className={styles.profession}>Software Engineer</h3>
+      {isWinter && (
+        <div className={styles.winterTree} aria-hidden="true">
+          <WinterTree />
+        </div>
+      )}
     </section>
   )
 }

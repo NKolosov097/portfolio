@@ -26,7 +26,7 @@
 .link {
   color: var(--g-color-text-link);
   text-decoration: underline;
-  transition: color 0.2s ease-out;
+  transition: color 300ms ease-in-out;
 }
 
 .link:hover,

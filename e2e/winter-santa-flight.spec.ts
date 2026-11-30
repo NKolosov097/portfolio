@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test'
 
+import { WINTER_DATE, WINTER_OPT_OUT } from './helpers/appearance'
+
 test.describe('winter Santa flight', () => {
   test('previews the actual model and route in one decorative canvas', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' })
@@ -58,6 +60,7 @@ test.describe('winter Santa flight', () => {
     context,
     baseURL,
   }) => {
+    await page.clock.setFixedTime(WINTER_DATE)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const rendererPayloads: Promise<string>[] = []
     const modelRequests: string[] = []
@@ -79,7 +82,9 @@ test.describe('winter Santa flight', () => {
     const payloads = await Promise.all(rendererPayloads)
     expect(payloads.filter((source) => !source.includes('(ecmascript, async loader)'))).toEqual([])
     if (!baseURL) throw new Error('Expected an application origin.')
-    await context.addCookies([{ name: 'portfolio-appearance', value: 'original', url: baseURL }])
+    await context.addCookies([
+      { name: 'portfolio-appearance', value: WINTER_OPT_OUT, url: baseURL },
+    ])
     await page.goto('/')
     await expect(page.getByTestId('santa-flight')).toHaveCount(0)
     expect(modelRequests).toEqual([])
@@ -89,6 +94,7 @@ test.describe('winter Santa flight', () => {
   test('puts the body portal above the heading and below usable shell controls, then cleans up', async ({
     page,
   }) => {
+    await page.clock.setFixedTime(WINTER_DATE)
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await page.goto('/')
     const host = page.getByTestId('santa-flight')

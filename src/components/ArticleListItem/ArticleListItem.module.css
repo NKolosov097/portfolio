@@ -34,7 +34,7 @@
   content: '→';
   transition:
     transform 0.2s ease-out,
-    color 0.2s ease-out;
+    color 300ms ease-in-out;
 }
 
 .card:hover::after,
@@ -84,5 +84,11 @@
   .card:hover::after,
   .card:focus-visible::after {
     transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card::after {
+    transition-duration: 0s;
   }
 }

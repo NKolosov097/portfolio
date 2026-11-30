@@ -18,7 +18,7 @@ interface IOgImageSize {
 
 /** Next.js file-convention export - keep this exact name, or the framework stops picking it up. */
 export const size: IOgImageSize = {
-  width: 1200,
+  width: 1_200,
   height: 630,
 }
 

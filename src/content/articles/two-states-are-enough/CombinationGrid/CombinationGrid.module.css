@@ -36,7 +36,8 @@
   border: 1px solid var(--card-border-color);
   border-radius: 0.75rem;
   transition:
-    border-color 0.15s ease-out,
+    border-color 300ms ease-in-out,
+    box-shadow 300ms ease-in-out,
     background-color 0.15s ease-out;
 }
 
@@ -170,4 +171,10 @@
   margin: 0;
   font-size: 0.75rem;
   color: rgb(255 255 255 / 45%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile {
+    transition-duration: 0s;
+  }
 }

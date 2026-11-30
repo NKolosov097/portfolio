@@ -3,6 +3,7 @@ import { APPEARANCE_COOKIE_KEY, EAppearance } from '@/constants/theme.constants'
 import { ELanguage } from '@/constants/header.constants'
 import { LANG_COOKIE_KEY } from '@/helpers/language'
 import { selectLanguage } from './helpers/language'
+import { WINTER_DATE } from './helpers/appearance'
 
 /** Wait for actual owned effects, including retained endpoints in reduced motion. */
 async function expectPhase(page: Page, phase: number) {
@@ -185,7 +186,8 @@ async function expectLiveHeading(page: Page) {
   ).toBe(true)
 }
 
-test.beforeEach(async ({ context }) => {
+test.beforeEach(async ({ context, page }) => {
+  await page.clock.setFixedTime(WINTER_DATE)
   await context.addCookies([
     { name: APPEARANCE_COOKIE_KEY, value: EAppearance.winter, domain: 'localhost', path: '/' },
     { name: LANG_COOKIE_KEY, value: ELanguage.en, domain: 'localhost', path: '/' },
