@@ -28,6 +28,9 @@ const SETTLE_LEAD_MS = 40
  */
 const GESTURE_EASING = 'cubic-bezier(0.15, 0, 0.7, 1)'
 
+/** Hydration renders original first; the bootstrap attribute already holds the real appearance. */
+const isDocumentWinter = () => document.documentElement.dataset.appearance === EAppearance.winter
+
 interface IAnimatedGhostProps {
   /** Rendered width of the ghost in pixels; mirrors the Gravity icon sizing API. */
   width?: number
@@ -49,7 +52,6 @@ export const AnimatedGhost = ({ width = 50, height = 50 }: IAnimatedGhostProps) 
   const winterCarryRef = useRef<SVGGElement>(null)
   const winterDepthRef = useRef<SVGGElement>(null)
   const winterGestureRef = useRef<IWinterGesture | null>(null)
-  const initialWinterRef = useRef(appearance === EAppearance.winter)
   const inertiaRef = useRef<SVGGElement>(null)
   const travelRef = useRef<SVGGElement>(null)
   const depthRef = useRef<SVGGElement>(null)
@@ -78,7 +80,7 @@ export const AnimatedGhost = ({ width = 50, height = 50 }: IAnimatedGhostProps) 
     if (!ghost || !hat || !clip || !hand || !reveal || !depth || !carry) return
     const gesture = createWinterGesture(
       { ghost, hat, clip, hand, reveal, depth, carry },
-      initialWinterRef.current,
+      isDocumentWinter(),
     )
     winterGestureRef.current = gesture
     return () => {
@@ -89,7 +91,7 @@ export const AnimatedGhost = ({ width = 50, height = 50 }: IAnimatedGhostProps) 
 
   // Appearance changes reverse only the current accessory motion.
   useEffect(() => {
-    winterGestureRef.current?.setWearing(appearance === EAppearance.winter)
+    winterGestureRef.current?.setWearing(isDocumentWinter())
   }, [appearance])
 
   // Probe after hydration because an SVG image can fail before React attaches event handlers.
