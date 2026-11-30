@@ -136,7 +136,7 @@ async function headerGeometry(page: Page) {
 test.describe('winter page garland', () => {
   // Preserve native motion timing while making the seasonal controls deterministic.
   test.beforeEach(async ({ page }) => {
-    await page.clock.setFixedTime(WINTER_DATE)
+    await page.clock.setSystemTime(WINTER_DATE)
   })
 
   test('pins attachments while the hanging sections rebound and lifts while visible', async ({

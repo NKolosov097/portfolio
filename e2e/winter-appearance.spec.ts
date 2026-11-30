@@ -391,9 +391,9 @@ async function expectWinterClock(ghost: Locator) {
 }
 
 test.describe('winter appearance', () => {
-  // Pin the calendar while allowing the real seasonal animation clocks to advance.
+  // Start in winter while allowing Date and seasonal animation clocks to advance.
   test.beforeEach(async ({ page }) => {
-    await page.clock.setFixedTime(WINTER_DATE)
+    await page.clock.setSystemTime(WINTER_DATE)
   })
 
   test('interpolates seasonal text for 300ms in both directions', async ({ page }) => {

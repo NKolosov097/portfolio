@@ -8,9 +8,9 @@ import { APPEARANCE_COOKIE_KEY, EAppearance } from '@/constants/theme.constants'
 const SPARKLE_MOUNT_TIMEOUT = 15_000
 
 test.describe('seasonal appearance', () => {
-  // Freeze Date alone so visual animation and interaction clocks remain real.
+  // Advance Date in winter so debounced layout measurements can finish.
   test.beforeEach(async ({ page }) => {
-    await page.clock.setFixedTime(WINTER_DATE)
+    await page.clock.setSystemTime(WINTER_DATE)
   })
 
   test('serves original HTML and hydrates winter with an enabled appearance switch', async ({

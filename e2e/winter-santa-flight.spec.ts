@@ -1,14 +1,52 @@
-import { expect, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 
 import { WINTER_DATE, WINTER_OPT_OUT } from './helpers/appearance'
 
+/** Probe worker WebGL2 independently, so the app's own fallback decision cannot mask a regression. */
+function canRenderInWorker(page: Page) {
+  return page.evaluate(
+    () =>
+      new Promise<boolean>((resolve) => {
+        if (typeof HTMLCanvasElement.prototype.transferControlToOffscreen !== 'function') {
+          resolve(false)
+          return
+        }
+        const source = `postMessage(typeof OffscreenCanvas !== 'undefined' && new OffscreenCanvas(1, 1).getContext('webgl2') !== null)`
+        const worker = new Worker(URL.createObjectURL(new Blob([source])))
+        const finish = (isCapable: boolean) => {
+          worker.terminate()
+          resolve(isCapable)
+        }
+        worker.onmessage = ({ data }: MessageEvent<boolean>) => finish(data === true)
+        worker.onerror = () => finish(false)
+      }),
+  )
+}
+
 test.describe('winter Santa flight', () => {
+  // Every Santa scenario needs winter, including preview routes and worker failures.
+  test.beforeEach(async ({ page }) => {
+    await page.clock.setSystemTime(WINTER_DATE)
+  })
+
   test('previews the actual model and route in one decorative canvas', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     const errors: string[] = []
     page.on('pageerror', (error) => errors.push(error.message))
     await page.goto('/santa-preview')
     const host = page.getByTestId('santa-flight')
+    if (!(await canRenderInWorker(page))) {
+      // Headless Firefox and WebKit on CI runners lack worker WebGL2: verify the documented fallback.
+      await expect(host).toHaveAttribute('data-status', 'unavailable')
+      await expect(host.locator('canvas')).toHaveCount(0)
+      const model = page.getByRole('button', { name: 'Model', exact: true })
+      await page.getByRole('button', { name: 'Near', exact: true }).click()
+      await model.focus()
+      await page.keyboard.press('Enter')
+      await expect(model).toHaveAttribute('aria-pressed', 'true')
+      expect(errors).toEqual([])
+      return
+    }
     await expect(host).toHaveAttribute('data-status', 'ready', { timeout: 30_000 })
     await expect(host).toHaveAttribute('data-backend', 'worker')
     await expect(host).toHaveAttribute('data-phase', 'model')
@@ -60,7 +98,6 @@ test.describe('winter Santa flight', () => {
     context,
     baseURL,
   }) => {
-    await page.clock.setFixedTime(WINTER_DATE)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const rendererPayloads: Promise<string>[] = []
     const modelRequests: string[] = []
@@ -94,7 +131,6 @@ test.describe('winter Santa flight', () => {
   test('puts the body portal above the heading and below usable shell controls, then cleans up', async ({
     page,
   }) => {
-    await page.clock.setFixedTime(WINTER_DATE)
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await page.goto('/')
     const host = page.getByTestId('santa-flight')

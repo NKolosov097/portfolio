@@ -20,3 +20,10 @@
 - [x] Synchronize the shared provider, seasonal switch availability, midnight timer and resume listeners; retain manual selection when cookies are unavailable.
 - [x] Apply the same appearance bootstrap and provider to the global error document.
 - [x] Verify local boundaries, leap day, scoped cookies, bootstrap parity, provider lifecycle and winter-dependent browser behavior. Update the README.
+
+## Browser clock and first visit
+
+- Seasonal interaction tests start before navigation with an advancing local winter clock. Timeouts, keyboard interactions and debounced layout measurements must finish while the test runs. Boundary tests control the clock independently.
+- On first visit the mascot starts in the appearance already selected by the calendar bootstrap. Only subsequent appearance changes play the accessory transition.
+- Verify winter and opted-out keyboard focus, and the initial hat pose and animation timing, in a production build with the runner outside winter.
+- Run the Santa preview in winter too. Exercise the model and flight controls when the browser can create a worker WebGL2 context. On a device without that capability, verify the documented unavailable state and keyboard controls.

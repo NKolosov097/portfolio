@@ -146,9 +146,9 @@ async function expectPageFocus(page: Page) {
 test.describe('consistent keyboard focus', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
-  // Keep both appearances available without freezing focus and layout animation timers.
+  // Advance the winter clock so focus and debounced footer layout remain responsive.
   test.beforeEach(async ({ page }) => {
-    await page.clock.setFixedTime(WINTER_DATE)
+    await page.clock.setSystemTime(WINTER_DATE)
   })
 
   for (const appearance of [EAppearance.winter, EAppearance.original]) {

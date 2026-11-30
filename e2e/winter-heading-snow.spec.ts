@@ -187,7 +187,7 @@ async function expectLiveHeading(page: Page) {
 }
 
 test.beforeEach(async ({ context, page }) => {
-  await page.clock.setFixedTime(WINTER_DATE)
+  await page.clock.setSystemTime(WINTER_DATE)
   await context.addCookies([
     { name: APPEARANCE_COOKIE_KEY, value: EAppearance.winter, domain: 'localhost', path: '/' },
     { name: LANG_COOKIE_KEY, value: ELanguage.en, domain: 'localhost', path: '/' },

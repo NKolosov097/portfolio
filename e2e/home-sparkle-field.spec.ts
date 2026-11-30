@@ -6,7 +6,7 @@ import { clickWhenSettled } from './helpers/interaction'
 import { WINTER_DATE, WINTER_OPT_OUT } from './helpers/appearance'
 
 import { ETabID } from '@/constants/header.constants'
-import { APPEARANCE_COOKIE_KEY, EAppearance } from '@/constants/theme.constants'
+import { APPEARANCE_COOKIE_KEY } from '@/constants/theme.constants'
 
 declare global {
   interface Window {
@@ -45,7 +45,7 @@ async function trackCanvasOwnership(page: Page) {
 
 /** This suite exercises the original sparkle field, which only renders in the original appearance. */
 test.beforeEach(async ({ context, page }) => {
-  await page.clock.setFixedTime(WINTER_DATE)
+  await page.clock.setSystemTime(WINTER_DATE)
   await context.addCookies([
     { name: APPEARANCE_COOKIE_KEY, value: WINTER_OPT_OUT, domain: 'localhost', path: '/' },
   ])
@@ -286,9 +286,7 @@ test.describe('home sparkle field', () => {
     page,
     context,
   }) => {
-    await context.addCookies([
-      { name: APPEARANCE_COOKIE_KEY, value: EAppearance.winter, domain: 'localhost', path: '/' },
-    ])
+    await context.clearCookies({ name: APPEARANCE_COOKIE_KEY })
     await page.addInitScript(() => {
       Object.defineProperty(window, 'Worker', { configurable: true, value: undefined })
     })
