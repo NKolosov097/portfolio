@@ -311,7 +311,7 @@ test.describe('contact form', () => {
     await page.context().addCookies([{ name: LANG_COOKIE_KEY, value: 'ru', url: E2E_BASE_URL }])
     await page.goto('/#contact')
 
-    for (const width of [320, 393, 499, 500, 501, 768, 899, 900, 901, 1_023, 1_024, 1_025, 1_440]) {
+    for (const width of [320, 393, 499, 500, 501, 768, 899, 900, 901, 1023, 1024, 1025, 1440]) {
       await page.setViewportSize({ width, height: 740 })
       const submit = page.getByRole('button', { name: ru.contact.sendMessage, exact: true })
       await submit.scrollIntoViewIfNeeded()
@@ -319,7 +319,7 @@ test.describe('contact form', () => {
       await expect
         .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
         .toBe(true)
-      if (testInfo.project.name === 'chromium' && [320, 1_440].includes(width)) {
+      if (testInfo.project.name === 'chromium' && [320, 1440].includes(width)) {
         await page.locator('section#contact').screenshot({
           path: testInfo.outputPath(`contact-${width}.png`),
         })

@@ -2,8 +2,6 @@
 
 Claude may assist with planning, prototyping, tests, and documentation. Treat all generated output as a draft: a human must review, validate, and approve every result before it is accepted.
 
-@AGENTS.md
-
 ## Development conventions
 
 - Write everything that lands in the repository or on GitHub in English: identifiers, comments, JSDoc, commit messages, PR titles and descriptions, documentation, and user-facing copy. Chat with the user may be in any language; the artefacts must not be.

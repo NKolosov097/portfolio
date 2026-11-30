@@ -115,7 +115,7 @@ async function expectPageFocus(page: Page) {
           wrapperBorder: inputPaint?.borderBottom,
         }
       }
-      const deadline = performance.now() + 1_000
+      const deadline = performance.now() + 1000
       let paint = readPaint()
       while (
         paint.hasFocus &&

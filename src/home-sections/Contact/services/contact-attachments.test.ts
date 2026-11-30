@@ -102,7 +102,7 @@ describe('verifyContactAttachments', () => {
       ...details,
       url,
       pathname: files.find((file) => file.url === url)!.pathname,
-      size: 4 * 1_024 * 1_024,
+      size: 4 * 1024 * 1024,
     }))
 
     await expect(verifyContactAttachments(submissionId, files)).rejects.toBeInstanceOf(

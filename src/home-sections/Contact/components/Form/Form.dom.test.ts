@@ -314,9 +314,9 @@ describe('contact form action state', () => {
     [
       'an oversized total',
       () => [
-        file('one.pdf', 'application/pdf', 4 * 1_024 * 1_024),
-        file('two.pdf', 'application/pdf', 4 * 1_024 * 1_024),
-        file('three.pdf', 'application/pdf', 3 * 1_024 * 1_024),
+        file('one.pdf', 'application/pdf', 4 * 1024 * 1024),
+        file('two.pdf', 'application/pdf', 4 * 1024 * 1024),
+        file('three.pdf', 'application/pdf', 3 * 1024 * 1024),
       ],
       'Attachments must be 10 MB or smaller in total.',
     ],

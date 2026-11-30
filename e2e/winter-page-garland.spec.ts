@@ -223,7 +223,7 @@ test.describe('winter page garland', () => {
   test('stays at the viewport top while scrolling beyond the content width limit', async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 1_920, height: 851 })
+    await page.setViewportSize({ width: 1920, height: 851 })
     await page.goto('/articles/two-states-are-enough')
     await expect(page.getByTestId('article-content-two-states-are-enough')).toBeVisible()
     await expectViewportGarland(page)

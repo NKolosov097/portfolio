@@ -21,23 +21,23 @@ const SPARKS = [
   [890, 670, -22, 9, -5],
   [930, 700, -30, 13, -10],
   [970, 720, -18, 11, -4],
-  [1_015, 685, -12, 8, -6],
-  [1_060, 710, 10, 12, -9],
-  [1_100, 695, 18, 10, -6],
-  [1_140, 720, 22, 14, -11],
-  [1_180, 675, 28, 9, -3],
-  [1_220, 705, 35, 11, -8],
-  [1_260, 690, 25, 13, -5],
-  [1_290, 715, 32, 10, -8],
-  [1_330, 675, 18, 12, -4],
+  [1015, 685, -12, 8, -6],
+  [1060, 710, 10, 12, -9],
+  [1100, 695, 18, 10, -6],
+  [1140, 720, 22, 14, -11],
+  [1180, 675, 28, 9, -3],
+  [1220, 705, 35, 11, -8],
+  [1260, 690, 25, 13, -5],
+  [1290, 715, 32, 10, -8],
+  [1330, 675, 18, 12, -4],
   [840, 700, -28, 11, -6],
   [950, 690, -20, 12, -9],
-  [1_160, 705, 24, 10, -4],
-  [1_310, 695, 30, 13, -8],
+  [1160, 705, 24, 10, -4],
+  [1310, 695, 30, 13, -8],
 ] as const
 
-const SCENE_WIDTH = 1_536
-const SCENE_HEIGHT = 1_024
+const SCENE_WIDTH = 1536
+const SCENE_HEIGHT = 1024
 
 /** Photoreal Halloween scenery with candlelight and a quiet watcher emerging from the dark. */
 export const HalloweenArt = () => {
@@ -91,8 +91,8 @@ export const HalloweenArt = () => {
             href={fallbackSources[key] ?? `${ASSET_BASE}${file}`}
             x={0}
             y={0}
-            width={key === 'watchingHead' ? 340 : key === 'pumpkin' ? 1_254 : SCENE_WIDTH}
-            height={key === 'watchingHead' ? 170 : key === 'pumpkin' ? 1_254 : SCENE_HEIGHT}
+            width={key === 'watchingHead' ? 340 : key === 'pumpkin' ? 1254 : SCENE_WIDTH}
+            height={key === 'watchingHead' ? 170 : key === 'pumpkin' ? 1254 : SCENE_HEIGHT}
           />
         ))}
         <radialGradient id={`${uid}-head-shadow`} cx="50%" cy="34%" r="48%">

@@ -85,7 +85,7 @@ async function seekWinterPose(ghost: Locator, progress: number) {
       animation.pause()
       // Cycle-relative poses compensate for CSS delay; global-clock checks deliberately do not.
       const delay = animation.effect.getTiming().delay ?? 0
-      animation.currentTime = winterTracks.includes(animation) ? fraction * 12_000 + delay : 0
+      animation.currentTime = winterTracks.includes(animation) ? fraction * 12000 + delay : 0
     }
   }, progress)
 }
@@ -357,8 +357,8 @@ async function expectWinterClock(ghost: Locator) {
     })
   })
   expect(Math.max(...startTimes) - Math.min(...startTimes)).toBeLessThan(1)
-  const left = await winterClockPose(ghost, 4_500)
-  for (const [index, time] of [1_500, 7_500, 13_500, 19_500].entries()) {
+  const left = await winterClockPose(ghost, 4500)
+  for (const [index, time] of [1500, 7500, 13500, 19500].entries()) {
     const before = await winterClockPose(ghost, time - 100)
     const turn = await winterClockPose(ghost, time)
     const after = await winterClockPose(ghost, time + 100)
@@ -974,7 +974,7 @@ test.describe('winter appearance', () => {
   }
 
   test('keeps snow viewport-wide when the section stays at its maximum width', async ({ page }) => {
-    await page.setViewportSize({ width: 1_600, height: 900 })
+    await page.setViewportSize({ width: 1600, height: 900 })
     await page.goto('/')
     const canvas = page.getByTestId('home-sparkle-field')
     await expect(canvas.locator('..')).toHaveAttribute('data-ready', 'true')
@@ -983,7 +983,7 @@ test.describe('winter appearance', () => {
     const before = await section.boundingBox()
     if (!before) throw new Error('Expected the home section bounds.')
 
-    await page.setViewportSize({ width: 1_800, height: 900 })
+    await page.setViewportSize({ width: 1800, height: 900 })
     await expectSnowOverflow(canvas)
     const after = await section.boundingBox()
     if (!after) throw new Error('Expected the resized home section bounds.')

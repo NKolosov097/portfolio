@@ -67,8 +67,8 @@ describe('E2E port configuration', () => {
   )
 
   it('defaults to port 3000 and derives the matching base URL', () => {
-    expect(parseE2EPort(undefined)).toBe(3_000)
-    expect(getE2EBaseUrl(3_100)).toBe('http://localhost:3100')
+    expect(parseE2EPort(undefined)).toBe(3000)
+    expect(getE2EBaseUrl(3100)).toBe('http://localhost:3100')
   })
 
   it(

@@ -124,7 +124,7 @@ test.describe('seasonal appearance', () => {
     })
   }
 
-  for (const width of [320, 390, 1_440]) {
+  for (const width of [320, 390, 1440]) {
     test(`keeps the language control, tabs and winter headings in bounds at ${width}px`, async ({
       page,
     }) => {

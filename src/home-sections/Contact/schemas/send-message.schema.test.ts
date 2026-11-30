@@ -39,7 +39,7 @@ describe('contactSchema', () => {
     [EContactField.company, 'c'.repeat(151), 'too_long'],
     [EContactField.profession, 'p'.repeat(151), 'too_long'],
     [EContactField.message, '12345', 'too_short'],
-    [EContactField.message, 'm'.repeat(5_001), 'too_long'],
+    [EContactField.message, 'm'.repeat(5001), 'too_long'],
   ] as const)('rejects %s at its boundary with %s', (field, value, code) => {
     const parsed = contactSchema.safeParse({ ...valid, [field]: value })
 
@@ -67,7 +67,7 @@ describe('contactSchema', () => {
         email: `${'e'.repeat(242)}@example.com`,
         company: 'c'.repeat(150),
         profession: 'p'.repeat(150),
-        message: 'm'.repeat(5_000),
+        message: 'm'.repeat(5000),
       }).success,
     ).toBe(true)
   })

@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 import { waitForPaint } from './helpers/frames'
 
 /** The staged reveal (ground -> pumpkin -> ignition -> sparks) runs over this window. */
-const REVEAL_SAMPLES_MS = [75, 400, 600, 1_200] as const
+const REVEAL_SAMPLES_MS = [75, 400, 600, 1200] as const
 
 /**
  * Pauses every Web Animations API animation on the scene, scrubs them all to the
@@ -35,7 +35,7 @@ async function layerOpacity(page: import('@playwright/test').Page, testId: strin
     .evaluate((node) => Number.parseFloat(getComputedStyle(node).opacity))
 }
 
-// Archived with the Halloween appearance: the scene no longer renders.
+// Archived seasonal coverage: the public appearance is original and has no switch.
 test.describe.skip('halloween hero motion', () => {
   test('stages ground, pumpkin, ignition and sparks in order', async ({ page }) => {
     await page.goto('/')
@@ -233,7 +233,7 @@ test.describe.skip('halloween hero motion', () => {
         return { duration: Number(timing.duration), delay: timing.delay ?? 0 }
       }),
     )
-    for (const time of [1_200, 4_000, 8_000, 12_000, 16_000, 20_000, 24_000, 28_000]) {
+    for (const time of [1200, 4000, 8000, 12000, 16000, 20000, 24000, 28000]) {
       await seekScene(page, time)
       expect(
         await sparks.evaluateAll((nodes) =>
@@ -334,13 +334,13 @@ test.describe.skip('halloween hero motion', () => {
         await image.decode()
         return { width: image.naturalWidth, height: image.naturalHeight }
       }),
-    ).toEqual({ width: 1_254, height: 1_254 })
+    ).toEqual({ width: 1254, height: 1254 })
     expect(hrefs.some((href) => /smoke|ember/.test(href ?? ''))).toBe(false)
     expect(hrefs.some((href) => href?.includes('layer-fire'))).toBe(false)
   })
 
   for (const [key, file, width] of [
-    ['pumpkin', 'layer-pumpkin', 1_254],
+    ['pumpkin', 'layer-pumpkin', 1254],
     ['watchingHead', 'watching-eyes', 960],
   ] as const) {
     test(`decodes the ${key} WebP sibling when AVIF fails`, async ({ page }) => {
@@ -378,7 +378,7 @@ test.describe.skip('halloween hero motion', () => {
         return image.naturalWidth
       }),
     ).toBe(960)
-    await seekScene(page, 5_000)
+    await seekScene(page, 5000)
     const visible = await layerOpacity(page, 'halloween-watching-head')
     const head = page.getByTestId('halloween-watching-head')
     // Restrained depth motion must not make the head drop or visibly collapse.
@@ -394,7 +394,7 @@ test.describe.skip('halloween hero motion', () => {
         }
       })
     const revealed = await position()
-    await seekScene(page, 11_000)
+    await seekScene(page, 11000)
     expect(await layerOpacity(page, 'halloween-watching-head')).toBe(0)
     const withdrawn = await position()
     expect(revealed.scale - withdrawn.scale).toBeGreaterThan(0.04)

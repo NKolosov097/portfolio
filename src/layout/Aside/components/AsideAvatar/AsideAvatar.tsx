@@ -67,8 +67,8 @@ export const AsideAvatar = () => {
           </Button>
 
           <Image
-            width={1_024}
-            height={1_024}
+            width={1024}
+            height={1024}
             src={AVATAR_SRC}
             alt="Avatar"
             className={styles.lightboxImage}

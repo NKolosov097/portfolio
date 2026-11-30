@@ -662,7 +662,7 @@ export const Form = () => {
               <Image
                 src={previewAttachment.url}
                 alt={previewAttachment.file.name}
-                width={1_200}
+                width={1200}
                 height={900}
                 unoptimized
               />

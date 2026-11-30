@@ -38,7 +38,7 @@ export const MobileAside = () => {
 
   useEffect(() => {
     const handleResize = () => {
-      if (window.innerWidth > 1_024) {
+      if (window.innerWidth > 1024) {
         setIsOpenDrawer(false)
       }
     }

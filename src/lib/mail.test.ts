@@ -51,7 +51,7 @@ describe('sendMail', () => {
     expect(createTransport).toHaveBeenCalledWith(
       expect.objectContaining({
         host: '127.0.0.1',
-        port: 11_025,
+        port: 11025,
         secure: false,
         connectionTimeout: 5_000,
         socketTimeout: 10_000,

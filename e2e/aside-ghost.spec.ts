@@ -506,7 +506,7 @@ test.describe.skip('aside ghost', () => {
           }
         }
       }
-      const visibleWidth = ((right - left + 1) / canvas.width) * 1_122 * 0.007387 * 0.9 * (50 / 16)
+      const visibleWidth = ((right - left + 1) / canvas.width) * 1122 * 0.007387 * 0.9 * (50 / 16)
       const overlay = node.querySelector('[data-testid="aside-ghost-lantern-light"]')
       return {
         visibleWidth,
@@ -646,7 +646,7 @@ test.describe.skip('aside ghost', () => {
       if (!animation) throw new Error('The lantern swing did not start.')
       animation.pause()
       // Sampling its own timeline avoids races with the ghost bob and drawer transition.
-      const angles = [0, 2_300].map((time) => {
+      const angles = [0, 2300].map((time) => {
         animation.currentTime = time
         const matrix = new DOMMatrixReadOnly(getComputedStyle(node).transform)
         return (Math.atan2(matrix.b, matrix.a) * 180) / Math.PI
@@ -657,7 +657,7 @@ test.describe.skip('aside ghost', () => {
         iterations: animation.effect?.getTiming().iterations,
       }
     })
-    expect(motion.duration).toBe(4_600)
+    expect(motion.duration).toBe(4600)
     expect(motion.iterations).toBe(Infinity)
     expect(motion.angles[0]).toBeCloseTo(-3, 1)
     expect(motion.angles[1]).toBeCloseTo(3, 1)
@@ -673,7 +673,7 @@ test.describe.skip('aside ghost', () => {
     const result = await flame.evaluate((node) => {
       const animation = node
         .getAnimations()
-        .find((candidate) => candidate.effect?.getTiming().duration === 3_700)
+        .find((candidate) => candidate.effect?.getTiming().duration === 3700)
 
       if (!animation) throw new Error('The lantern flame animation did not start.')
 
@@ -690,7 +690,7 @@ test.describe.skip('aside ghost', () => {
 
       return {
         iterations: timing.iterations,
-        samples: [0, 925, 1_850, 2_775].map(readAt),
+        samples: [0, 925, 1850, 2775].map(readAt),
       }
     })
 
@@ -723,7 +723,7 @@ test.describe.skip('aside ghost', () => {
       Element.prototype.animate = new Proxy(original, {
         apply(target, node, args) {
           const animation = Reflect.apply(target, node, args) as Animation
-          if (typeof args[1] === 'object' && args[1]?.duration === 1_150) animation.pause()
+          if (typeof args[1] === 'object' && args[1]?.duration === 1150) animation.pause()
           return animation
         },
       })
@@ -744,7 +744,7 @@ test.describe.skip('aside ghost', () => {
       const animation = node.getAnimations().find((candidate) => candidate.id === 'lantern-enter')
       if (!animation) throw new Error('Expected initial lantern inertia.')
       // 900ms is the arrival; the swing leads it by 40ms, so 860 is the last neutral moment.
-      return [0, 450, 860, 900, 970, 1_065, 1_150].map((time) => {
+      return [0, 450, 860, 900, 970, 1065, 1150].map((time) => {
         animation.currentTime = time
         const matrix = new DOMMatrix(getComputedStyle(node).transform)
         return (Math.atan2(matrix.b, matrix.a) * 180) / Math.PI
@@ -877,7 +877,7 @@ test.describe.skip('aside ghost', () => {
       const animation = node.getAnimations()[0]
       if (!animation) throw new Error('Expected idle swing.')
       animation.pause()
-      animation.currentTime = 1_150
+      animation.currentTime = 1150
       animation.id = 'retained-lantern-swing'
     })
     const before = await swing.evaluate((node) => getComputedStyle(node).transform)
