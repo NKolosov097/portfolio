@@ -1,4 +1,6 @@
-import { expect, test, type Locator } from '@playwright/test'
+import { expect, type Locator } from '@playwright/test'
+
+import { test } from './helpers/test'
 
 import { APPEARANCE_COOKIE_KEY, EAppearance } from '@/constants/theme.constants'
 

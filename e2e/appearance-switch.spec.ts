@@ -1,4 +1,6 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
+
+import { test } from './helpers/test'
 
 import { useWinterDate, WINTER_OPT_OUT } from './helpers/appearance'
 

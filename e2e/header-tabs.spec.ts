@@ -1,4 +1,6 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
+
+import { test } from './helpers/test'
 
 /** Viewport below the breakpoint where the header tab strip switches to its compact metrics. */
 const NARROW_VIEWPORT = { width: 393, height: 851 }

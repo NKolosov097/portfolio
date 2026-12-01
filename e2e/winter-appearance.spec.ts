@@ -1,4 +1,6 @@
-import { expect, type Locator, type Page, test } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
+
+import { test } from './helpers/test'
 
 import { revealAside } from './helpers/aside'
 import { waitForPaint } from './helpers/frames'
@@ -109,6 +111,18 @@ async function toggleAppearance(page: Page) {
   await page.getByTestId('appearance-toggle-switch').evaluate((node) => {
     if (!(node instanceof HTMLElement)) throw new Error('Expected the appearance control.')
     node.click()
+  })
+}
+
+/** Toggle and hold the started gesture, which a slow engine could finish before the next check. */
+async function toggleAndHoldGesture(page: Page) {
+  await page.getByTestId('appearance-toggle-switch').evaluate(async (node) => {
+    if (!(node instanceof HTMLElement)) throw new Error('Expected the appearance control.')
+    node.click()
+    // React commits a discrete click in a microtask, which starts the gesture before any frame.
+    await Promise.resolve()
+    for (const animation of document.getAnimations())
+      if (animation.id.startsWith('winter-gesture-')) animation.pause()
   })
 }
 
@@ -1197,16 +1211,13 @@ test.describe('winter appearance', () => {
 
   test('carries the gripped hat around the side and completely hides it behind the body in both directions', async ({
     page,
-    browserName,
   }, testInfo) => {
-    test.slow(
-      browserName === 'webkit',
-      'Each of the 26 pose screenshots repaints WebKit in software.',
-    )
+    // Twenty-six pose screenshots each wait for a full repaint, outlasting the default budget.
+    test.slow()
     await page.goto('/')
     const ghost = (await revealAside(page)).getByTestId('aside-ghost')
     await seekWinterPose(ghost, 0)
-    await toggleAppearance(page)
+    await toggleAndHoldGesture(page)
     await expect(ghost).toHaveAttribute('data-winter-state', 'taking-off')
     for (const progress of [0, 0.12, 0.2, 0.3, 0.4, 0.48, 0.58, 0.66, 0.8, 0.92, 0.96, 1]) {
       await seekWinterGesture(ghost, progress)
@@ -1229,7 +1240,7 @@ test.describe('winter appearance', () => {
         contentType: 'image/png',
       })
     }
-    await toggleAppearance(page)
+    await toggleAndHoldGesture(page)
     await expect(ghost).toHaveAttribute('data-winter-state', 'putting-on')
     for (const progress of [
       1, 0.98, 0.94, 0.92, 0.9, 0.87, 0.85, 0.82, 0.8, 0.66, 0.48, 0.3, 0.2, 0.12,
@@ -1264,7 +1275,7 @@ test.describe('winter appearance', () => {
     const ghost = (await revealAside(page)).getByTestId('aside-ghost')
     await seekWinterPose(ghost, 0.8)
     const slipped = await winterGeometry(ghost)
-    await toggleAppearance(page)
+    await toggleAndHoldGesture(page)
     await seekWinterGesture(ghost, 0)
     expectSameWinterPose(await winterGeometry(ghost), slipped)
     await seekWinterGesture(ghost, 0.5)
@@ -1274,7 +1285,7 @@ test.describe('winter appearance', () => {
       for (const animation of node.getAnimations({ subtree: true }))
         if (animation.id.startsWith('winter-gesture-')) animation.playbackRate = 0
     })
-    await toggleAppearance(page)
+    await toggleAndHoldGesture(page)
     await seekWinterGesture(ghost, 0.5)
     expectSameWinterPose(await winterGeometry(ghost), held)
     const direction = await ghost.evaluate((node) =>
@@ -1336,7 +1347,7 @@ test.describe('winter appearance', () => {
   }) => {
     await page.goto('/')
     const ghost = (await revealAside(page)).getByTestId('aside-ghost')
-    await toggleAppearance(page)
+    await toggleAndHoldGesture(page)
     await expect(ghost).toHaveAttribute('data-winter-state', 'taking-off')
     await seekWinterGesture(ghost, 0.5)
     await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -1352,10 +1363,10 @@ test.describe('winter appearance', () => {
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await waitForPaint(page)
     await expect(ghost).toHaveAttribute('data-winter-state', 'wearing')
-    await toggleAppearance(page)
+    await toggleAndHoldGesture(page)
     await expect(ghost).toHaveAttribute('data-winter-state', 'taking-off')
     await seekWinterGesture(ghost, 0.8)
-    await toggleAppearance(page)
+    await toggleAndHoldGesture(page)
     await expect(ghost).toHaveAttribute('data-winter-state', 'putting-on')
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await expect(ghost).toHaveAttribute('data-winter-state', 'wearing')

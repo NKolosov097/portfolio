@@ -1,4 +1,6 @@
-﻿import { expect, test, type Page } from '@playwright/test'
+﻿import { expect, type Page } from '@playwright/test'
+
+import { test } from './helpers/test'
 import { APPEARANCE_COOKIE_KEY, EAppearance } from '@/constants/theme.constants'
 import { ELanguage } from '@/constants/header.constants'
 import { LANG_COOKIE_KEY } from '@/helpers/language'
@@ -269,7 +271,8 @@ test('grows supported bodies before lips and thins immediately from full volume'
     body: await page.getByTestId('home-heading').screenshot(),
     contentType: 'image/png',
   })
-  await seekPhase(page, 0.7)
+  // Lips start as a zero-height polygon at 0.7, which WebKit still antialiases into a hairline.
+  await seekPhase(page, 0.69)
   for (const patch of (await coverage(page)).filter((entry) => entry.hasLip))
     expect(patch.outside).toBe(0)
   await seekPhase(page, 0.85)

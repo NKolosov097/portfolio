@@ -1,4 +1,6 @@
-import { expect, type Locator, type Page, test } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
+
+import { test } from './helpers/test'
 
 import { revealAside } from './helpers/aside'
 import { useWinterDate, WINTER_OPT_OUT } from './helpers/appearance'
@@ -176,6 +178,11 @@ test.describe('consistent keyboard focus', () => {
           await expect(page.locator('footer [class*="gn-footer__menu_measured"]')).toBeAttached()
           const email = page.locator('footer a[href^="mailto:"]')
           if (await email.count()) {
+            // A late re-measure can remount the menu item and drop focus, so refocus until it holds.
+            await expect(async () => {
+              await email.focus()
+              await expect(email).toBeFocused({ timeout: 1_000 })
+            }).toPass()
             await expectFocusRing(email)
             await expect(email).toHaveCSS('border-radius', '4px')
           }

@@ -1,4 +1,6 @@
-import { expect, test, type Route } from '@playwright/test'
+import { expect, type Route } from '@playwright/test'
+
+import { test } from './helpers/test'
 
 import { LANG_COOKIE_KEY } from '@/helpers/language'
 import { ELanguage } from '@/constants/header.constants'

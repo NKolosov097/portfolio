@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
+
+import { test } from './helpers/test'
 import { Pool } from 'pg'
 
 import en from '@public/locales/en.json'
