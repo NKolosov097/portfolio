@@ -112,10 +112,13 @@ const glyphOutlineCache = new Map<string, Outline>()
 /** Fixed shape/envelope preparation is reused across toggles and locale revisits. */
 const glyphGeometryCache = new Map<string, SnowGlyph>()
 
+/** CPU-backed: every sample is read back, and GPU readback blocks WebKit's main thread on IPC. */
+const RASTER_CONTEXT_OPTIONS: CanvasRenderingContext2DSettings = { willReadFrequently: true }
+
 // Creates a guarded canvas 2D context used both for glyph rasterization and ink sampling.
 export function createRasterContext(): CanvasRenderingContext2D | null {
   const canvas = document.createElement('canvas')
-  const ctx = canvas.getContext('2d')
+  const ctx = canvas.getContext('2d', RASTER_CONTEXT_OPTIONS)
   return ctx || null
 }
 
@@ -136,7 +139,7 @@ function sampleGlyphOutline(ctx: CanvasRenderingContext2D, ch: string): Outline 
   const glyphCanvas = document.createElement('canvas')
   glyphCanvas.width = cw
   glyphCanvas.height = chPx
-  const gctx = glyphCanvas.getContext('2d')
+  const gctx = glyphCanvas.getContext('2d', RASTER_CONTEXT_OPTIONS)
   const outline: Outline = {
     cw,
     chPx,

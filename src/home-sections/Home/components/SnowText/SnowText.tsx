@@ -322,16 +322,20 @@ export function SnowText({ text, part, isWinter }: SnowTextProps) {
       motion?.setTarget(target.winter, reduced.matches, target.armed)
     }
 
-    /** Measure the actual text baseline without changing its line box or selection. */
-    function measureBaseline(element: HTMLElement): number {
-      const marker = document.createElement('span')
-      marker.style.cssText =
-        'display:inline-block;width:0;height:0;padding:0;margin:0;border:0;vertical-align:baseline'
-      element.append(marker)
+    /** Measure text baselines in one layout pass; a probe per glyph forced a full layout each. */
+    function measureBaselines(elements: readonly (HTMLElement | undefined)[]) {
+      const markers = elements.map((element) => {
+        if (!element) return undefined
+        const marker = document.createElement('span')
+        marker.style.cssText =
+          'display:inline-block;width:0;height:0;padding:0;margin:0;border:0;vertical-align:baseline'
+        element.append(marker)
+        return marker
+      })
       try {
-        return marker.getBoundingClientRect().top
+        return markers.map((marker) => marker?.getBoundingClientRect().top)
       } finally {
-        marker.remove()
+        for (const marker of markers) marker?.remove()
       }
     }
 
@@ -341,6 +345,9 @@ export function SnowText({ text, part, isWinter }: SnowTextProps) {
       if (disposed || !word) return
       try {
         const elements = Array.from(word.querySelectorAll<HTMLSpanElement>('[data-snow-glyph]'))
+        const baselines = measureBaselines(
+          source.map((glyph, index) => (glyph.paths.length ? elements[index] : undefined)),
+        )
         const next = [...latest]
         const bindings: { element: SVGRectElement; keyframes: readonly SnowMaskKeyframe[] }[] = []
         let changed = !motion
@@ -349,12 +356,13 @@ export function SnowText({ text, part, isWinter }: SnowTextProps) {
           if (!glyph.paths.length) continue
           const element = elements[index]
           const svg = element?.querySelector<SVGSVGElement>('svg')
-          if (!element || !svg) throw new Error('Snow occurrence is not mounted.')
+          const baseline = baselines[index]
+          if (!element || !svg || baseline === undefined)
+            throw new Error('Snow occurrence is not mounted.')
           const rect = element.getBoundingClientRect()
           const bounds = svg.getBoundingClientRect()
           const fontSize = Number.parseFloat(getComputedStyle(element).fontSize)
           const pixelRatio = window.devicePixelRatio
-          const baseline = measureBaseline(element)
           const scale = fontSize / 200
           const signature = JSON.stringify([
             fontSize,
