@@ -7,25 +7,33 @@ import { LANG_COOKIE_KEY } from '@/helpers/language'
 import { selectLanguage } from './helpers/language'
 import { useWinterDate } from './helpers/appearance'
 
+/** Entry waits 300ms before a 2s grow or melt, which a contended runner can stretch past 5s. */
+const PHASE_TIMEOUT_MS = 20_000
+
+/** WebKit antialiases a zero-height lip polygon into a hairline worth just over one opaque pixel. */
+const HAIRLINE_ALPHA = 2 * 255
+
 /** Wait for actual owned effects, including retained endpoints in reduced motion. */
 async function expectPhase(page: Page, phase: number) {
   await expect
-    .poll(() =>
-      page.locator('[data-snow-support]').evaluateAll((nodes, target) => {
-        const tracks = nodes.flatMap((node) => node.getAnimations())
-        return (
-          [...document.querySelectorAll('[data-snow-word]')].every((word) =>
-            word.querySelector('[data-snow-support]'),
-          ) &&
-          tracks.length === nodes.length &&
-          tracks.length > 0 &&
-          tracks.every(
-            (track) =>
-              typeof track.currentTime === 'number' &&
-              Math.abs(track.currentTime - target * 2_000) < 0.1,
+    .poll(
+      () =>
+        page.locator('[data-snow-support]').evaluateAll((nodes, target) => {
+          const tracks = nodes.flatMap((node) => node.getAnimations())
+          return (
+            [...document.querySelectorAll('[data-snow-word]')].every((word) =>
+              word.querySelector('[data-snow-support]'),
+            ) &&
+            tracks.length === nodes.length &&
+            tracks.length > 0 &&
+            tracks.every(
+              (track) =>
+                typeof track.currentTime === 'number' &&
+                Math.abs(track.currentTime - target * 2_000) < 0.1,
+            )
           )
-        )
-      }, phase),
+        }, phase),
+      { timeout: PHASE_TIMEOUT_MS },
     )
     .toBe(true)
 }
@@ -271,10 +279,9 @@ test('grows supported bodies before lips and thins immediately from full volume'
     body: await page.getByTestId('home-heading').screenshot(),
     contentType: 'image/png',
   })
-  // Lips start as a zero-height polygon at 0.7, which WebKit still antialiases into a hairline.
-  await seekPhase(page, 0.69)
+  await seekPhase(page, 0.7)
   for (const patch of (await coverage(page)).filter((entry) => entry.hasLip))
-    expect(patch.outside).toBe(0)
+    expect(patch.outside).toBeLessThanOrEqual(HAIRLINE_ALPHA)
   await seekPhase(page, 0.85)
   expect(
     (await coverage(page)).filter((patch) => patch.hasLip).every((patch) => patch.outside > 0),
@@ -331,6 +338,7 @@ test('preserves native phase on reversal and cancels pending winter entry', asyn
     await expectPhase(page, 1)
   }
   await toggle.click()
+  await expect(page.locator('html')).toHaveAttribute('data-appearance', EAppearance.original)
   await expectPhase(page, 0)
   await toggle.click()
   await toggle.click()

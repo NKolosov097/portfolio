@@ -41,23 +41,25 @@ async function openReadyPage(page: Page, route: string) {
   await page.keyboard.press('Tab')
 }
 
-/** Inspect the painted target, including Gravity's pseudo-element rather than its button box. */
+/**
+ * Inspect the painted target, including Gravity's pseudo-element rather than its button box. A
+ * dialog's focus trap or a late footer re-measure can take focus once more, so refocus until held.
+ */
 async function expectFocusRing(control: Locator, pseudo: string | null = null) {
-  await control.focus()
-  await expect(control).toBeFocused()
-  await expect
-    .poll(() =>
-      control.evaluate((node, pseudoElement) => {
-        const style = getComputedStyle(node, pseudoElement)
-        const probe = document.createElement('span')
-        probe.style.color = 'var(--g-color-line-brand)'
-        node.append(probe)
-        const accent = getComputedStyle(probe).color
-        probe.remove()
-        return [style.outlineStyle, style.outlineWidth, style.outlineColor === accent]
-      }, pseudo),
-    )
-    .toEqual(['solid', '2px', true])
+  await expect(async () => {
+    await control.focus()
+    await expect(control).toBeFocused({ timeout: 1_000 })
+    const paint = await control.evaluate((node, pseudoElement) => {
+      const style = getComputedStyle(node, pseudoElement)
+      const probe = document.createElement('span')
+      probe.style.color = 'var(--g-color-line-brand)'
+      node.append(probe)
+      const accent = getComputedStyle(probe).color
+      probe.remove()
+      return [style.outlineStyle, style.outlineWidth, style.outlineColor === accent]
+    }, pseudo)
+    expect(paint).toEqual(['solid', '2px', true])
+  }).toPass()
 }
 
 /** Audit offscreen controls too; focus may be drawn on an input wrapper or a tab child. */
@@ -178,11 +180,6 @@ test.describe('consistent keyboard focus', () => {
           await expect(page.locator('footer [class*="gn-footer__menu_measured"]')).toBeAttached()
           const email = page.locator('footer a[href^="mailto:"]')
           if (await email.count()) {
-            // A late re-measure can remount the menu item and drop focus, so refocus until it holds.
-            await expect(async () => {
-              await email.focus()
-              await expect(email).toBeFocused({ timeout: 1_000 })
-            }).toPass()
             await expectFocusRing(email)
             await expect(email).toHaveCSS('border-radius', '4px')
           }
