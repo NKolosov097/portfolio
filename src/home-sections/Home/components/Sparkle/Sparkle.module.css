@@ -5,6 +5,7 @@
   transform-box: fill-box;
   transform-origin: center;
   filter: drop-shadow(0 0 0.15em var(--g-color-line-brand));
+  transition: filter 300ms ease-in-out;
   animation: twinkle 8s linear infinite;
 }
 
@@ -26,5 +27,6 @@
 @media (prefers-reduced-motion: reduce) {
   .sparkle {
     animation: none;
+    transition-duration: 0s;
   }
 }

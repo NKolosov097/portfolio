@@ -1,0 +1,49 @@
+.scene {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
+}
+
+.halos circle {
+  animation: light-breathe 5.6s ease-in-out infinite;
+}
+
+.halos circle:nth-child(3n + 2) {
+  animation-delay: -1.8s;
+}
+
+.halos circle:nth-child(3n) {
+  animation-delay: -3.6s;
+}
+
+.gift {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+/* Separate ground ellipses stay anchored while the parcels rise above them. */
+.giftShadow {
+  fill: #09212a;
+  opacity: 0.45;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes light-breathe {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .halos circle {
+    animation: none;
+  }
+}

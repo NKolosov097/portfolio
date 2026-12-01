@@ -7,6 +7,7 @@ import {
   SPARKLE_SPRITE_BUCKETS,
   SPARKLE_SPRITE_PADDING,
   SPARKLE_TIERS,
+  SNOW_TIERS,
 } from '@/constants/home.constants'
 import { ESparkleTier } from '@/home-sections/Home/types/home.type'
 
@@ -19,6 +20,20 @@ const TIER_ORDER = [
 ] as const
 
 describe('sparkle constants', () => {
+  it('keeps rich budgets while bounding snow low/static modes to thirty flat flakes', () => {
+    expect(SNOW_TIERS[ESparkleTier.high]).toBe(SPARKLE_TIERS[ESparkleTier.high])
+    expect(SNOW_TIERS[ESparkleTier.medium]).toBe(SPARKLE_TIERS[ESparkleTier.medium])
+    for (const tier of [ESparkleTier.low, ESparkleTier.static]) {
+      expect(SNOW_TIERS[tier]).toMatchObject({
+        maxParticleCount: 30,
+        maxDevicePixelRatio: 1,
+        hasGlow: false,
+        isSimplifiedMotion: true,
+      })
+      expect(SPARKLE_TIERS[tier].maxParticleCount).toBe(60)
+    }
+    expect(TIER_ORDER.map((tier) => SNOW_TIERS[tier].maxFramesPerSecond)).toEqual([60, 60, 30, 0])
+  })
   it('describes a closed SVG path in the shared glyph', () => {
     expect(SPARKLE_GLYPH_PATH.startsWith('M')).toBe(true)
     expect(SPARKLE_GLYPH_PATH.endsWith('Z')).toBe(true)

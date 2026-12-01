@@ -19,6 +19,7 @@
   line-height: 6rem;
   color: var(--g-color-line-brand);
   text-align: start;
+  transition: color 300ms ease-in-out;
 }
 
 .header {
@@ -42,11 +43,31 @@
   transform: translate(45%, -55%);
 }
 
+.winterTree {
+  position: absolute;
+  right: 0;
+  bottom: 12px;
+  width: 154px;
+  height: 240px;
+  pointer-events: none;
+}
+
 @media screen and (width <= 1440px) {
   .header,
   .profession {
     font-size: 5rem;
     line-height: 5rem;
+  }
+}
+
+@media screen and (width <= 1360px) {
+  /* The narrower hero has no reliable space beside both translated headings. */
+  .winterTree {
+    position: static;
+    align-self: flex-end;
+    width: 122px;
+    height: 190px;
+    margin-top: 20px;
   }
 }
 
@@ -134,5 +155,26 @@
 
   .header {
     margin-top: 20px;
+  }
+
+  .winterTree {
+    align-self: center;
+    width: 90px;
+    height: 140px;
+    margin-top: 24px;
+  }
+}
+
+@media screen and (width <= 480px) {
+  .winterTree {
+    width: 77px;
+    height: 120px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .header,
+  .profession {
+    transition-duration: 0s;
   }
 }

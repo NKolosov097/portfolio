@@ -4,12 +4,14 @@ import {
   SPARKLE_MEDIUM_TIER_CORES,
   SPARKLE_MEDIUM_TIER_DPR,
   SPARKLE_MEDIUM_TIER_MEMORY_GB,
+  SPARKLE_TIERS,
 } from '@/constants/home.constants'
 import {
   ESparkleTier,
   ISparkleDeviceSignals,
   ISparkleGovernorState,
   ISparkleGovernorThresholds,
+  ISparklePerformanceSample,
 } from '@/home-sections/Home/types/home.type'
 
 /** Tier reached when the current one proves too expensive; the still frame has nowhere further to fall. */
@@ -42,7 +44,7 @@ const applyTier = (state: ISparkleGovernorState, tier: ESparkleTier): ESparkleTi
 
 /**
  * Picks the starting tier from whatever the device reveals; a withheld signal is skipped rather than
- * read as a low value. Seeding stays conservative because only one upgrade is ever granted.
+ * read as a low value.
  */
 export const resolveInitialSparkleTier = (signals: ISparkleDeviceSignals): ESparkleTier => {
   const { hardwareConcurrency, deviceMemory, devicePixelRatio, isCoarsePointer } = signals
@@ -70,9 +72,16 @@ export const resolveInitialSparkleTier = (signals: ISparkleDeviceSignals): ESpar
 export const createSparkleGovernorState = (tier: ESparkleTier): ISparkleGovernorState => ({
   tier,
   frameDurations: [],
+  frameGaps: [],
   framesSinceChange: 0,
-  hasUpgraded: false,
 })
+
+/** Discards evidence collected before a resize, pause or cadence change. */
+export const resetSparkleGovernor = (state: ISparkleGovernorState): void => {
+  state.frameDurations.length = 0
+  state.frameGaps.length = 0
+  state.framesSinceChange = 0
+}
 
 /**
  * Grades one frame and returns a new tier on the frame a change is warranted. Windows are
@@ -82,16 +91,19 @@ export const recordSparkleFrame = (
   state: ISparkleGovernorState,
   durationMs: number,
   thresholds: ISparkleGovernorThresholds,
+  gapMs: number = 1_000 / SPARKLE_TIERS[state.tier].maxFramesPerSecond,
+  onPerformance?: (sample: ISparklePerformanceSample) => void,
 ): ESparkleTier | null => {
   if (state.tier === ESparkleTier.static) {
     return null
   }
 
-  if (!Number.isFinite(durationMs) || durationMs <= 0) {
+  if (!Number.isFinite(durationMs) || durationMs < 0 || !Number.isFinite(gapMs) || gapMs <= 0) {
     return null
   }
 
   state.frameDurations.push(durationMs)
+  state.frameGaps.push(gapMs)
   state.framesSinceChange += 1
 
   if (state.frameDurations.length < thresholds.windowSize) {
@@ -99,29 +111,35 @@ export const recordSparkleFrame = (
   }
 
   const worstTypicalFrame = readPercentile(state.frameDurations, 0.9)
+  const meanGap = state.frameGaps.reduce((total, gap) => total + gap, 0) / state.frameGaps.length
+  const interval = 1_000 / SPARKLE_TIERS[state.tier].maxFramesPerSecond
+
+  onPerformance?.({ tier: state.tier, frameMs: meanGap, workMs: worstTypicalFrame })
 
   state.frameDurations.length = 0
+  state.frameGaps.length = 0
 
-  if (state.tier === ESparkleTier.low && worstTypicalFrame > thresholds.criticalFrameMs) {
+  if (
+    state.tier === ESparkleTier.low &&
+    (worstTypicalFrame > thresholds.criticalFrameMs || meanGap > interval * 1.35)
+  ) {
     return applyTier(state, ESparkleTier.static)
   }
 
-  if (worstTypicalFrame > thresholds.degradedFrameMs) {
+  if (worstTypicalFrame > thresholds.degradedFrameMs || meanGap > interval * 1.35) {
     const cheaper = CHEAPER_TIER[state.tier]
 
     return cheaper ? applyTier(state, cheaper) : null
   }
 
   if (
-    !state.hasUpgraded &&
     worstTypicalFrame < thresholds.healthyFrameMs &&
+    meanGap <= interval * 1.15 &&
     state.framesSinceChange >= thresholds.upgradeAfterFrames
   ) {
     const richer = RICHER_TIER[state.tier]
 
     if (richer) {
-      state.hasUpgraded = true
-
       return applyTier(state, richer)
     }
   }
