@@ -43,6 +43,9 @@ const COARSE_POINTER_QUERY = '(pointer: coarse)'
  */
 const WORKER_HANDSHAKE_TIMEOUT_MS = 1_500
 
+/** A deadline firing this late means a busy main thread, not a silent worker, held the reply. */
+const WORKER_HANDSHAKE_STALL_MS = 250
+
 /** Reads the optional `navigator.deviceMemory` signal without assuming the browser exposes it. */
 const readDeviceMemory = (): number | undefined => {
   const candidate = Reflect.get(navigator, 'deviceMemory')
@@ -409,6 +412,7 @@ const SparkleLayer = ({ preset, isEntering, isLeaving }: ISparkleLayerProps) => 
             const rect = field.getBoundingClientRect()
             pendingViewport = null
 
+            armHandshake()
             worker.postMessage(
               {
                 type: ESparkleWorkerInboundType.init,
@@ -501,13 +505,19 @@ const SparkleLayer = ({ preset, isEntering, isLeaving }: ISparkleLayerProps) => 
       worker.addEventListener('error', onWorkerError)
       worker.addEventListener('messageerror', onWorkerError)
 
-      handshakeTimer = window.setTimeout(() => {
-        handshakeTimer = null
+      /** Gives each handshake step its own window, re-arming when the main thread was too busy to listen. */
+      function armHandshake() {
+        clearHandshakeTimer()
+        const dueAt = performance.now() + WORKER_HANDSHAKE_TIMEOUT_MS
+        handshakeTimer = window.setTimeout(() => {
+          handshakeTimer = null
+          if (isInitialized) return
+          if (performance.now() - dueAt > WORKER_HANDSHAKE_STALL_MS) armHandshake()
+          else abandonWorker()
+        }, WORKER_HANDSHAKE_TIMEOUT_MS)
+      }
 
-        if (!isInitialized) {
-          abandonWorker()
-        }
-      }, WORKER_HANDSHAKE_TIMEOUT_MS)
+      armHandshake()
 
       const sink: ISparkleFieldSink = {
         setViewport: (width, height, devicePixelRatio) => {
