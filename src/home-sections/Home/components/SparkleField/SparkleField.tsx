@@ -40,8 +40,9 @@ const COARSE_POINTER_QUERY = '(pointer: coarse)'
 /**
  * How long the worker may take to announce itself. A worker that fails while loading its own module
  * graph rejects inside its scope instead of raising `error`, so silence has to trigger the fallback.
+ * A slow device can take over 1.5s to load the module and its canvas, which is not a failure.
  */
-const WORKER_HANDSHAKE_TIMEOUT_MS = 1_500
+export const WORKER_HANDSHAKE_TIMEOUT_MS = 4_000
 
 /** A deadline firing this late means a busy main thread, not a silent worker, held the reply. */
 const WORKER_HANDSHAKE_STALL_MS = 250

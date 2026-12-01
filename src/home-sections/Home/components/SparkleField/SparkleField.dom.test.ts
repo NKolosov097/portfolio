@@ -2,7 +2,7 @@ import { act, createElement } from 'react'
 import { createRoot, Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { SparkleField } from './SparkleField'
+import { SparkleField, WORKER_HANDSHAKE_TIMEOUT_MS } from './SparkleField'
 
 import { ESparkleFieldPreset } from '@/home-sections/Home/types/home.type'
 
@@ -177,7 +177,7 @@ describe('snow host resource policy', () => {
           workers[0]?.dispatchEvent(
             new Event(failure === 'messageerror' ? 'messageerror' : 'error', { cancelable: true }),
           )
-        if (failure === 'startup-timeout') vi.advanceTimersByTime(1_500)
+        if (failure === 'startup-timeout') vi.advanceTimersByTime(WORKER_HANDSHAKE_TIMEOUT_MS)
       })
       await act(async () => reveal())
       expect(field().dataset).toMatchObject({
