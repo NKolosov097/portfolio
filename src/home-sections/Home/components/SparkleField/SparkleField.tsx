@@ -268,7 +268,8 @@ const SparkleLayer = ({ preset, isEntering, isLeaving }: ISparkleLayerProps) => 
       const viewportWidth = document.documentElement.clientWidth
       const headerBottom = header?.getBoundingClientRect().bottom ?? 0
 
-      field.style.left = `${-rect.left}px`
+      // Anchor to the document edge: a viewport offset kept any horizontal scroll alive.
+      field.style.left = `${-(rect.left + window.scrollX)}px`
       field.style.width = `${viewportWidth}px`
       field.style.maxHeight = `${Math.max(0, bodyBottom - fieldTop)}px`
       field.style.setProperty('--snow-header-bottom', `${Math.max(0, headerBottom)}px`)
