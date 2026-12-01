@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { WINTER_DATE, WINTER_OPT_OUT } from './helpers/appearance'
+import { useWinterDate, WINTER_OPT_OUT } from './helpers/appearance'
 
 import { APPEARANCE_COOKIE_KEY, EAppearance } from '@/constants/theme.constants'
 
@@ -10,7 +10,7 @@ const SPARKLE_MOUNT_TIMEOUT = 15_000
 test.describe('seasonal appearance', () => {
   // Advance Date in winter so debounced layout measurements can finish.
   test.beforeEach(async ({ page }) => {
-    await page.clock.setSystemTime(WINTER_DATE)
+    await useWinterDate(page)
   })
 
   test('serves original HTML and hydrates winter with an enabled appearance switch', async ({

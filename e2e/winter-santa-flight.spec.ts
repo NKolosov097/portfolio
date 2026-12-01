@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 
-import { WINTER_DATE, WINTER_OPT_OUT } from './helpers/appearance'
+import { useWinterDate, WINTER_OPT_OUT } from './helpers/appearance'
 
 /** Probe worker WebGL2 independently, so the app's own fallback decision cannot mask a regression. */
 function canRenderInWorker(page: Page) {
@@ -26,7 +26,7 @@ function canRenderInWorker(page: Page) {
 test.describe('winter Santa flight', () => {
   // Every Santa scenario needs winter, including preview routes and worker failures.
   test.beforeEach(async ({ page }) => {
-    await page.clock.setSystemTime(WINTER_DATE)
+    await useWinterDate(page)
   })
 
   test('previews the actual model and route in one decorative canvas', async ({ page }) => {

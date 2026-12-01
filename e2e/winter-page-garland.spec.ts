@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
 
-import { WINTER_DATE, WINTER_OPT_OUT } from './helpers/appearance'
+import { useWinterDate, WINTER_OPT_OUT } from './helpers/appearance'
 
 import { APPEARANCE_COOKIE_KEY, EAppearance } from '@/constants/theme.constants'
 
@@ -136,7 +136,7 @@ async function headerGeometry(page: Page) {
 test.describe('winter page garland', () => {
   // Preserve native motion timing while making the seasonal controls deterministic.
   test.beforeEach(async ({ page }) => {
-    await page.clock.setSystemTime(WINTER_DATE)
+    await useWinterDate(page)
   })
 
   test('pins attachments while the hanging sections rebound and lifts while visible', async ({

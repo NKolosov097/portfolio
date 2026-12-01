@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { clickWhenSettled } from './helpers/interaction'
-import { WINTER_DATE } from './helpers/appearance'
+import { useWinterDate } from './helpers/appearance'
 
 import { APPEARANCE_COOKIE_KEY, EAppearance } from '@/constants/theme.constants'
 
@@ -40,7 +40,7 @@ test.describe('profile drawer on narrow viewports', () => {
     baseURL,
   }) => {
     if (!baseURL) throw new Error('Expected a configured base URL for appearance cookies.')
-    await page.clock.setSystemTime(WINTER_DATE)
+    await useWinterDate(page)
     await context.addCookies([
       { name: APPEARANCE_COOKIE_KEY, value: EAppearance.winter, url: new URL('/', baseURL).href },
     ])
@@ -110,7 +110,9 @@ test.describe('profile drawer on narrow viewports', () => {
       const home = drawer.locator('a[href="/"]')
       const avatar = drawer.getByTestId('aside-avatar-trigger')
       const scrollContent = drawer.locator('[class*="drawerScrollContent"]')
-      const controls = browserName === 'webkit' ? [ghost, avatar] : [ghost, home, avatar]
+      // Only the macOS and Windows WebKit builds skip links on Tab; Linux WebKit stops on them.
+      const isSkippingLinks = browserName === 'webkit' && process.platform !== 'linux'
+      const controls = isSkippingLinks ? [ghost, avatar] : [ghost, home, avatar]
 
       await expect(close).toHaveCount(1)
       await expect(close).toHaveAccessibleName(/^(Close profile|Закрыть профиль)$/)

@@ -3,7 +3,7 @@ import { expect, type Page, test } from '@playwright/test'
 import en from '@public/locales/en.json'
 
 import { clickWhenSettled } from './helpers/interaction'
-import { WINTER_DATE, WINTER_OPT_OUT } from './helpers/appearance'
+import { useWinterDate, WINTER_OPT_OUT } from './helpers/appearance'
 
 import { ETabID } from '@/constants/header.constants'
 import { APPEARANCE_COOKIE_KEY } from '@/constants/theme.constants'
@@ -45,7 +45,7 @@ async function trackCanvasOwnership(page: Page) {
 
 /** This suite exercises the original sparkle field, which only renders in the original appearance. */
 test.beforeEach(async ({ context, page }) => {
-  await page.clock.setSystemTime(WINTER_DATE)
+  await useWinterDate(page)
   await context.addCookies([
     { name: APPEARANCE_COOKIE_KEY, value: WINTER_OPT_OUT, domain: 'localhost', path: '/' },
   ])

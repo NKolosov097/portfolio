@@ -2,7 +2,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test'
 
 import { revealAside } from './helpers/aside'
 import { waitForPaint } from './helpers/frames'
-import { WINTER_DATE, WINTER_OPT_OUT } from './helpers/appearance'
+import { useWinterDate, WINTER_OPT_OUT } from './helpers/appearance'
 
 import { APPEARANCE_COOKIE_KEY, EAppearance } from '@/constants/theme.constants'
 
@@ -391,9 +391,9 @@ async function expectWinterClock(ghost: Locator) {
 }
 
 test.describe('winter appearance', () => {
-  // Start in winter while allowing Date and seasonal animation clocks to advance.
+  // Start in winter while Date and seasonal animation frames advance natively.
   test.beforeEach(async ({ page }) => {
-    await page.clock.setSystemTime(WINTER_DATE)
+    await useWinterDate(page)
   })
 
   test('interpolates seasonal text for 300ms in both directions', async ({ page }) => {
@@ -1197,7 +1197,12 @@ test.describe('winter appearance', () => {
 
   test('carries the gripped hat around the side and completely hides it behind the body in both directions', async ({
     page,
+    browserName,
   }, testInfo) => {
+    test.slow(
+      browserName === 'webkit',
+      'Each of the 26 pose screenshots repaints WebKit in software.',
+    )
     await page.goto('/')
     const ghost = (await revealAside(page)).getByTestId('aside-ghost')
     await seekWinterPose(ghost, 0)

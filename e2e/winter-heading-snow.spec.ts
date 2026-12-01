@@ -3,7 +3,7 @@ import { APPEARANCE_COOKIE_KEY, EAppearance } from '@/constants/theme.constants'
 import { ELanguage } from '@/constants/header.constants'
 import { LANG_COOKIE_KEY } from '@/helpers/language'
 import { selectLanguage } from './helpers/language'
-import { WINTER_DATE } from './helpers/appearance'
+import { useWinterDate } from './helpers/appearance'
 
 /** Wait for actual owned effects, including retained endpoints in reduced motion. */
 async function expectPhase(page: Page, phase: number) {
@@ -187,7 +187,7 @@ async function expectLiveHeading(page: Page) {
 }
 
 test.beforeEach(async ({ context, page }) => {
-  await page.clock.setSystemTime(WINTER_DATE)
+  await useWinterDate(page)
   await context.addCookies([
     { name: APPEARANCE_COOKIE_KEY, value: EAppearance.winter, domain: 'localhost', path: '/' },
     { name: LANG_COOKIE_KEY, value: ELanguage.en, domain: 'localhost', path: '/' },
@@ -298,15 +298,17 @@ test('preserves native phase on reversal and cancels pending winter entry', asyn
     await toggle.click()
     await expect(page.locator('html')).toHaveAttribute('data-appearance', EAppearance.original)
     await seekPhase(page, q)
-    await toggle.evaluate((node) => {
+    // Sample inside the click task: a separate round trip can outlast the 300ms color wait.
+    const snapshot = await toggle.evaluate(async (node) => {
       if (!(node instanceof HTMLElement)) throw new Error('Expected the appearance control.')
       node.click()
-    })
-    await expect(page.locator('html')).toHaveAttribute('data-appearance', EAppearance.winter)
-    const snapshot = await page.locator('[data-snow-word]').evaluateAll((words) =>
-      words.map((word) => {
-        const tracks = [...word.querySelectorAll('[data-snow-support]')].flatMap((node) =>
-          node.getAnimations(),
+      // React commits a discrete click in a microtask, which always precedes the entry timer.
+      await Promise.resolve()
+      if (document.documentElement.dataset.appearance !== 'winter')
+        throw new Error('Expected the reversal to commit before sampling.')
+      return [...document.querySelectorAll('[data-snow-word]')].map((word) => {
+        const tracks = [...word.querySelectorAll('[data-snow-support]')].flatMap((support) =>
+          support.getAnimations(),
         )
         const times = tracks.map((track) => Number(track.currentTime))
         return {
@@ -315,8 +317,9 @@ test('preserves native phase on reversal and cancels pending winter entry', asyn
           state: tracks[0]?.playState,
           time: times[0],
         }
-      }),
-    )
+      })
+    })
+    await expect(page.locator('html')).toHaveAttribute('data-appearance', EAppearance.winter)
     for (const fragment of snapshot) {
       expect(fragment.spread).toBeLessThan(0.05)
       expect(fragment.state).toBe('paused')
