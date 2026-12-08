@@ -47,6 +47,11 @@ async function seekPhase(page: Page, phase: number) {
     await Promise.all(tracks.map((track) => track.ready))
     for (const track of tracks) track.currentTime = q * 2_000
   }, phase)
+}
+
+/** Seek and paint before inspecting raster coverage or WebKit computed styles. */
+async function seekPaintedPhase(page: Page, phase: number) {
+  await seekPhase(page, phase)
   // A screenshot establishes actual paint before WebKit computed-style readback or cloning.
   await page.getByTestId('home-heading').screenshot({ animations: 'allow' })
 }
@@ -263,13 +268,13 @@ test('grows supported bodies before lips and thins immediately from full volume'
   await page.goto('/')
   await expectPhase(page, 1)
   const reference = await artwork(page)
-  await seekPhase(page, 0)
+  await seekPaintedPhase(page, 0)
   for (const patch of await coverage(page)) expect(patch.coverage).toBe(0)
-  await seekPhase(page, 0.15)
+  await seekPaintedPhase(page, 0.15)
   const early = await coverage(page)
   expect(early.some((patch) => patch.coverage > 0)).toBe(true)
   for (const patch of early.filter((entry) => entry.hasLip)) expect(patch.outside).toBe(0)
-  await seekPhase(page, 0.5)
+  await seekPaintedPhase(page, 0.5)
   const half = await coverage(page)
   for (const patch of half) {
     expect(patch.coverage).toBeGreaterThan(0)
@@ -279,18 +284,18 @@ test('grows supported bodies before lips and thins immediately from full volume'
     body: await page.getByTestId('home-heading').screenshot(),
     contentType: 'image/png',
   })
-  await seekPhase(page, 0.7)
+  await seekPaintedPhase(page, 0.7)
   for (const patch of (await coverage(page)).filter((entry) => entry.hasLip))
     expect(patch.outside).toBeLessThanOrEqual(HAIRLINE_ALPHA)
-  await seekPhase(page, 0.85)
+  await seekPaintedPhase(page, 0.85)
   expect(
     (await coverage(page)).filter((patch) => patch.hasLip).every((patch) => patch.outside > 0),
   ).toBe(true)
-  await seekPhase(page, 0.99)
+  await seekPaintedPhase(page, 0.99)
   const thinning = await page
     .locator('[data-snow-motion]')
     .evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).clipPath))
-  await seekPhase(page, 1)
+  await seekPaintedPhase(page, 1)
   const complete = await page
     .locator('[data-snow-motion]')
     .evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).clipPath))
@@ -300,7 +305,12 @@ test('grows supported bodies before lips and thins immediately from full volume'
   expect(await artwork(page)).toEqual(reference)
 })
 
-test('preserves native phase on reversal and cancels pending winter entry', async ({ page }) => {
+test('preserves native phase on reversal and cancels pending winter entry', async ({
+  page,
+  browserName,
+}) => {
+  // Firefox's repeated native cycles measured 24.7s locally and need headroom on CI.
+  test.slow(browserName === 'firefox')
   await page.goto('/')
   await expectPhase(page, 1)
   const toggle = page.getByTestId('appearance-toggle-switch')
@@ -340,8 +350,14 @@ test('preserves native phase on reversal and cancels pending winter entry', asyn
   await toggle.click()
   await expect(page.locator('html')).toHaveAttribute('data-appearance', EAppearance.original)
   await expectPhase(page, 0)
-  await toggle.click()
-  await toggle.click()
+  await toggle.evaluate(async (node) => {
+    if (!(node instanceof HTMLElement)) throw new Error('Expected the appearance control.')
+    // Commit each click before the 300ms entry timer without an intervening browser round trip.
+    node.click()
+    await Promise.resolve()
+    node.click()
+    await Promise.resolve()
+  })
   await expectPhase(page, 0)
   await page.waitForTimeout(350)
   await expectPhase(page, 0)
@@ -376,7 +392,7 @@ test('recalibrates layout on the same effects and discards stale font/locale pre
 }) => {
   await page.goto('/')
   await expectPhase(page, 1)
-  await seekPhase(page, 0.5)
+  await seekPaintedPhase(page, 0.5)
   const retained = await page
     .locator('[data-snow-support]')
     .first()

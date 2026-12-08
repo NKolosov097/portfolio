@@ -144,6 +144,59 @@ afterEach(async () => {
 })
 
 describe('snow host resource policy', () => {
+  // A departing engine cannot resume; retain its field but replace its renderer on rapid reversal.
+  it.each([ESparkleFieldPreset.snow, ESparkleFieldPreset.sparkles])(
+    'restarts a retained %s renderer when the appearance reverses during crossfade',
+    async (preset) => {
+      await mount(preset)
+      reveal()
+      const originalField = field()
+      const originalCanvas = originalField.querySelector('canvas')
+      const originalWorker = workers[0]
+      originalWorker.emit({ type: 'ready' })
+      originalWorker.emit({ type: 'initialized' })
+
+      await mount(
+        preset === ESparkleFieldPreset.snow
+          ? ESparkleFieldPreset.sparkles
+          : ESparkleFieldPreset.snow,
+      )
+      reveal()
+      const outgoingWorker = workers[1]
+      outgoingWorker.emit({ type: 'ready' })
+      outgoingWorker.emit({ type: 'initialized' })
+      expect(originalWorker.messages).toContainEqual({ type: 'exit' })
+      expect(originalWorker.terminate).not.toHaveBeenCalled()
+      expect(originalCanvas?.isConnected).toBe(true)
+      expect(section.querySelectorAll('canvas')).toHaveLength(2)
+
+      await mount(preset)
+      reveal()
+      expect(field()).toBe(originalField)
+      expect(originalCanvas?.isConnected).toBe(false)
+      expect(field().querySelector('canvas')).not.toBe(originalCanvas)
+      expect(originalWorker.messages).toContainEqual({ type: 'destroy' })
+      expect(originalWorker.terminate).toHaveBeenCalledOnce()
+      expect(outgoingWorker.messages).toContainEqual({ type: 'exit' })
+      expect(outgoingWorker.terminate).not.toHaveBeenCalled()
+      expect(workers).toHaveLength(3)
+      expect(section.querySelectorAll('canvas')).toHaveLength(2)
+
+      const currentWorker = workers[2]
+      currentWorker.emit({ type: 'ready' })
+      currentWorker.emit({ type: 'initialized' })
+      expect(currentWorker.messages).not.toContainEqual({ type: 'exit' })
+      expect(field().dataset).toMatchObject({ backend: 'worker', ready: 'true', running: 'true' })
+
+      await act(async () => vi.advanceTimersByTime(4_400))
+      expect(outgoingWorker.terminate).toHaveBeenCalledOnce()
+      expect(currentWorker.terminate).not.toHaveBeenCalled()
+      expect(field()).toBe(originalField)
+      expect(field().dataset.running).toBe('true')
+      expect(section.querySelectorAll('canvas')).toHaveLength(1)
+    },
+  )
+
   it.each([
     'unsupported',
     'constructor',

@@ -213,7 +213,7 @@ async function expectLowerRightRearLeg(ghost: Locator) {
   }
 }
 
-/** Read visible geometry together so layout or an animation frame cannot separate the samples. */
+/** Read visible geometry in the ghost frame so drawer movement cannot separate sampled poses. */
 async function winterGeometry(ghost: Locator) {
   return ghost.evaluate((node) => {
     if (!(node instanceof SVGSVGElement)) throw new Error('Expected the ghost SVG.')
@@ -241,6 +241,7 @@ async function winterGeometry(ghost: Locator) {
       !svgMatrix
     )
       throw new Error('Expected the complete winter artwork.')
+    const screenToSvg = svgMatrix.inverse()
     const handOrigin = new DOMPoint(14.1, 10).matrixTransform(handMatrix)
     const bodyOrigin = handOrigin.matrixTransform(outlineMatrix.inverse())
     const finger = new DOMPoint(14.1, 9)
@@ -252,16 +253,18 @@ async function winterGeometry(ghost: Locator) {
       edges: [1.5, 14.5].map((x) => {
         const clipped = new DOMPoint(x, clip.y.baseVal.value)
           .matrixTransform(clipMatrix)
-          .matrixTransform(svgMatrix.inverse())
+          .matrixTransform(screenToSvg)
           .matrixTransform(outlineMatrix)
+          .matrixTransform(screenToSvg)
         const padded = new DOMPoint(
           x,
           brim.y.baseVal.value + brim.height.baseVal.value,
         ).matrixTransform(brimMatrix)
         const local = padded.matrixTransform(outlineMatrix.inverse())
+        const svgBrim = padded.matrixTransform(screenToSvg)
         return {
           clip: { x: clipped.x, y: clipped.y },
-          brim: { x: padded.x, y: padded.y },
+          brim: { x: svgBrim.x, y: svgBrim.y },
           bodyLocal: { x: local.x, y: local.y },
         }
       }),

@@ -15,7 +15,7 @@ Keep scrolling, clicking, touch and keyboard navigation responsive while retaini
 - Do not intercept input. Keep decorative surfaces pointer-transparent, scroll/pointer observers passive, expensive rendering/asset preparation outside the main thread, bounded messages and no per-frame React state updates.
 - Existing reduced-motion, visibility pause, appearance removal, unmount and genuine context/worker failure behavior may stop immediately. A renderer that has actually failed cannot promise a graceful final flight; it must never recover by blocking the main thread.
 - Reduced-motion static rendering, inactivity, theme changes and unmount are not evidence of poor performance. Reset sampling without blocking admission for those transitions; a prior genuine performance denial remains sticky.
-- Static preview poses remain usable on worker-capable browsers and bypass production admission sampling. A preview must not poison the production visit's admission state.
+- Static preview poses remain usable on worker-capable browsers and bypass production admission sampling. Explicitly selecting Model, Distant or Near after Live begins or completes performance retirement replaces the terminal preview controller through the existing eligibility checks, using the latest selected pose. Handle both event orders: the retirement status may reach the host before or after the static selection. A late retirement notice must recover the selected static pose once, deferring both disposal and creation while hidden/offscreen; selecting Live before eligibility returns cancels the pending replacement. Queued notices must not replace a healthy replacement. Healthy controllers keep seeking in place. Retirement while Live remains selected, another Live selection, and genuine failure must not restart the renderer. A preview must not poison the production visit's admission state.
 
 ## Scope and preservation
 
@@ -24,5 +24,7 @@ Preserve the current indexed Santa geometry, assets, materials, normal poses and
 ## Acceptance
 
 Automated checks must cover cadence at 60/120/144 Hz, 30 FPS time-based movement, static fallback with no animation loop, low-tier budgets, invalid/stale worker reports, sustained-vs-transient overload, hidden/resized windows, admission before any Santa model request, and retirement through both route ends without a following pass. Use real geometry to establish whole-team and trail exit bounds across desktop, portrait and landscape.
+
+Component DOM checks must cover healthy preview controller reuse, explicit static-pose recovery during and after retirement in both notification/selection orders, deferred recovery with the latest selected pose when hidden/offscreen, queued retirement notices after replacement, genuine failure, and unchanged production admission state without preview sampling or an automatic Live restart.
 
 Browser checks must exercise actual workers, unsupported/failing-worker policy, preview rendering, and functional scroll/click/keyboard interactions while effects are active. Record measured latency under a controlled browser test without claiming that browser/OS/GPU failure can never delay input. Run relevant tests, strict types and check-only lint/format gates. Record limitations and any unrelated baseline failures.

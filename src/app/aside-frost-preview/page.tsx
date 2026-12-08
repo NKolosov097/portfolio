@@ -13,7 +13,7 @@ type FrostMode = 'inward' | 'off'
 /** Compares decoration on the existing root aside without changing its content or behavior. */
 export default function AsideFrostPreview() {
   const [mode, setMode] = useState<FrostMode>('inward')
-  const { appearance } = useContext(AppearanceContext)
+  const { appearance, isWinterSeason } = useContext(AppearanceContext)
 
   // Remove the preview override on unmount so normal winter decoration resumes.
   useEffect(() => {
@@ -62,12 +62,13 @@ export default function AsideFrostPreview() {
       </p>
       {appearance !== EAppearance.winter && (
         <p role="status">
-          Enable winter with the existing header appearance toggle to see the frost.
+          {isWinterSeason
+            ? 'Enable winter with the existing header appearance toggle to see the frost.'
+            : 'Frost is available during winter, from December through February.'}
         </p>
       )}
       <p className={styles.desktopNote}>
-        This comparison is for the desktop aside. At widths up to 1024px, the existing mobile drawer
-        is unchanged and frost is hidden.
+        At widths up to 1024px, open the profile drawer to compare the frost on the existing panel.
       </p>
       <section className={styles.suggestions} aria-labelledby="placement-title">
         <h2 id="placement-title">Where else icicles could work</h2>

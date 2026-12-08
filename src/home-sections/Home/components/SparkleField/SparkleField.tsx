@@ -199,6 +199,8 @@ const observeSparkleField = (options: IObserveSparkleFieldOptions): VoidFunction
 interface ISparkleLayerProps {
   /** Motion preset this layer is driven with; one layer never changes preset. */
   preset: ESparkleFieldPreset
+  /** Restarts a retained preset's terminal renderer when it becomes current again. */
+  rendererGeneration: number
   /** Whether this layer replaced another one, so its population arrives rather than simply existing. */
   isEntering: boolean
   /** Whether this layer is the outgoing one, dimming while its replacement arrives. */
@@ -206,7 +208,12 @@ interface ISparkleLayerProps {
 }
 
 /** One field instance: its own canvas, transport and loop, mounted for as long as its preset is on screen. */
-const SparkleLayer = ({ preset, isEntering, isLeaving }: ISparkleLayerProps) => {
+const SparkleLayer = ({
+  preset,
+  rendererGeneration,
+  isEntering,
+  isLeaving,
+}: ISparkleLayerProps) => {
   const fieldRef = useRef<HTMLDivElement | null>(null)
   const sinkRef = useRef<ISparkleFieldSink | null>(null)
   const rectRef = useRef<DOMRect | null>(null)
@@ -686,7 +693,15 @@ const SparkleLayer = ({ preset, isEntering, isLeaving }: ISparkleLayerProps) => 
       sinkRef.current = null
       canvas.remove()
     }
-  }, [preset, isEntering, isReducedMotion, isWorkerEnabled, markRectStale, readFieldRect])
+  }, [
+    preset,
+    rendererGeneration,
+    isEntering,
+    isReducedMotion,
+    isWorkerEnabled,
+    markRectStale,
+    readFieldRect,
+  ])
 
   // Told once, the moment the appearance moved on: the loop stops wrapping particles back into the
   // frame, so a snowfall runs out through the bottom instead of seeding new flakes over the top.
@@ -729,19 +744,27 @@ const PRESET_CROSSFADE_MS = 4_400
 interface ISparkleLayerState {
   /** Preset the layer draws. */
   preset: ESparkleFieldPreset
+  /** Fresh renderer identity derived from the latest layer on each appearance change. */
+  rendererGeneration: number
   /** Whether the field arrives rather than simply exists, fixed at creation; true for the first one too. */
   isEntering: boolean
 }
 
 /** Crossfades between presets: the previous field dims while the new one is revealed from the top. */
 export const SparkleField = ({ preset = ESparkleFieldPreset.sparkles }: ISparkleFieldProps) => {
-  const [layers, setLayers] = useState<ISparkleLayerState[]>([{ preset, isEntering: true }])
+  const [layers, setLayers] = useState<ISparkleLayerState[]>([
+    { preset, rendererGeneration: 0, isEntering: true },
+  ])
 
   // Adjusted during render so the incoming preset joins the list in the same commit the switch
   // happens in, leaving the outgoing layer painting underneath instead of being torn out at once.
   // `isEntering` is settled here and never revised, since the layer reads it as it seeds itself.
-  if (layers.at(-1)?.preset !== preset) {
-    setLayers([...layers.filter((layer) => layer.preset !== preset), { preset, isEntering: true }])
+  const latestLayer = layers.at(-1)
+  if (latestLayer?.preset !== preset) {
+    setLayers([
+      ...layers.slice(-1),
+      { preset, rendererGeneration: (latestLayer?.rendererGeneration ?? 0) + 1, isEntering: true },
+    ])
   }
 
   // Drops the stale layer once it has finished dimming; re-armed on every switch, so toggling
@@ -764,6 +787,7 @@ export const SparkleField = ({ preset = ESparkleFieldPreset.sparkles }: ISparkle
         <SparkleLayer
           key={layer.preset}
           preset={layer.preset}
+          rendererGeneration={layer.rendererGeneration}
           isEntering={layer.isEntering}
           isLeaving={layer.preset !== preset}
         />

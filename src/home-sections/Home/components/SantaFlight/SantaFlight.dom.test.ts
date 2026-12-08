@@ -52,12 +52,15 @@ vi.mock('@/helpers/idleCallback', () => ({
 vi.mock('./santaController', () => {
   mocked.imported()
   return {
-    createSantaController: mocked.create.mockImplementation(() => ({
-      seek: mocked.seek,
-      setRunning: mocked.run,
-      dispose: mocked.dispose,
-      retire: mocked.retire,
-    })),
+    createSantaController: mocked.create.mockImplementation((host: HTMLDivElement) => {
+      host.dataset.status = 'loading'
+      return {
+        seek: mocked.seek,
+        setRunning: mocked.run,
+        dispose: mocked.dispose,
+        retire: mocked.retire,
+      }
+    }),
   }
 })
 
@@ -88,6 +91,25 @@ async function flush(): Promise<void> {
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
   })
+}
+
+/** Start an eligible Live preview using the same lazy controller path as the component. */
+async function mountPreview(): Promise<HTMLElement> {
+  await act(async () => root.render(createElement(SantaFlight, { previewTime: null })))
+  intersection?.(true)
+  mocked.idle?.()
+  await flush()
+  const host = document.querySelector<HTMLElement>('[data-testid="santa-flight"]')
+  if (!host) throw new Error('Missing Santa preview host')
+  return host
+}
+
+/** Exercise visibility and intersection gates without changing preview selection. */
+function setPreviewInactive(reason: 'hidden' | 'offscreen', inactive: boolean): void {
+  if (reason === 'hidden') {
+    hidden = inactive
+    document.dispatchEvent(new Event('visibilitychange'))
+  } else intersection?.(!inactive)
 }
 
 beforeEach(async () => {
@@ -339,5 +361,125 @@ describe('Santa lifecycle eligibility', () => {
     expect(section.contains(host)).toBe(true)
     expect(mocked.seek).toHaveBeenLastCalledWith(-1)
     expect(mocked.create).toHaveBeenCalledOnce()
+    await act(async () => {
+      root.render(createElement(SantaFlight, { previewTime: null }))
+    })
+    expect(mocked.seek).toHaveBeenLastCalledWith(null)
+    expect(mocked.create).toHaveBeenCalledOnce()
+    expect(mocked.dispose).not.toHaveBeenCalled()
   })
+
+  it.each([-1, 6, 18])(
+    'recovers an already retiring preview only when static pose %s is selected',
+    async (time) => {
+      mocked.status = 'blocked'
+      const host = await mountPreview()
+      const resets = mocked.reset.mock.calls.length
+      host.dataset.status = 'retiring'
+      const disposals = mocked.dispose.mock.calls.length
+      document.dispatchEvent(new Event('visibilitychange'))
+      window.dispatchEvent(new Event('resize'))
+      await act(async () => root.render(createElement(SantaFlight, { previewTime: null })))
+      expect(mocked.create).toHaveBeenCalledOnce()
+      expect(mocked.dispose).toHaveBeenCalledTimes(disposals)
+      await act(async () => root.render(createElement(SantaFlight, { previewTime: time })))
+      expect(mocked.dispose).toHaveBeenCalledTimes(disposals + 1)
+      expect(mocked.create).toHaveBeenCalledTimes(2)
+      expect(mocked.create).toHaveBeenLastCalledWith(host, time, undefined)
+      expect(document.querySelector('[data-testid="santa-flight"]')).toBe(host)
+      expect(frames.size).toBe(0)
+      expect(mocked.status).toBe('blocked')
+      expect(mocked.reset).toHaveBeenCalledTimes(resets)
+      expect(mocked.block).not.toHaveBeenCalled()
+      expect(mocked.record).not.toHaveBeenCalled()
+      await flush()
+      expect(mocked.create).toHaveBeenCalledTimes(2)
+      expect(mocked.dispose).toHaveBeenCalledTimes(disposals + 1)
+    },
+  )
+
+  it.each(['retiring', 'retired'] as const)(
+    'recovers a static selection when the worker publishes %s after its seek was ignored',
+    async (status) => {
+      mocked.status = 'blocked'
+      const host = await mountPreview()
+      const resets = mocked.reset.mock.calls.length
+      host.dataset.status = 'ready'
+      await act(async () => root.render(createElement(SantaFlight, { previewTime: 18 })))
+      expect(mocked.seek).toHaveBeenLastCalledWith(18)
+      expect(mocked.create).toHaveBeenCalledOnce()
+      const disposals = mocked.dispose.mock.calls.length
+      host.dataset.status = status
+      await flush()
+      expect(mocked.create).toHaveBeenCalledTimes(2)
+      expect(mocked.create).toHaveBeenLastCalledWith(host, 18, undefined)
+      expect(mocked.dispose).toHaveBeenCalledTimes(disposals + 1)
+      expect(host.dataset.status).toBe('loading')
+      await flush()
+      expect(mocked.create).toHaveBeenCalledTimes(2)
+      expect(mocked.dispose).toHaveBeenCalledTimes(disposals + 1)
+      expect(mocked.status).toBe('blocked')
+      expect(mocked.reset).toHaveBeenCalledTimes(resets)
+      expect(mocked.block).not.toHaveBeenCalled()
+      expect(mocked.record).not.toHaveBeenCalled()
+      expect(frames.size).toBe(0)
+    },
+  )
+
+  it.each(['hidden', 'offscreen'] as const)(
+    'defers late retirement recovery while %s and keeps the latest static pose',
+    async (inactive) => {
+      const host = await mountPreview()
+      host.dataset.status = 'ready'
+      await act(async () => root.render(createElement(SantaFlight, { previewTime: 6 })))
+      setPreviewInactive(inactive, true)
+      const disposals = mocked.dispose.mock.calls.length
+      host.dataset.status = 'retiring'
+      await flush()
+      expect(mocked.dispose).toHaveBeenCalledTimes(disposals)
+      expect(mocked.create).toHaveBeenCalledOnce()
+      host.dataset.status = 'retired'
+      await flush()
+      await act(async () => root.render(createElement(SantaFlight, { previewTime: 18 })))
+      expect(mocked.dispose).toHaveBeenCalledTimes(disposals)
+      expect(mocked.create).toHaveBeenCalledOnce()
+      setPreviewInactive(inactive, false)
+      expect(mocked.create).toHaveBeenCalledTimes(2)
+      expect(mocked.create).toHaveBeenLastCalledWith(host, 18, undefined)
+      expect(mocked.dispose).toHaveBeenCalledTimes(disposals + 1)
+      await flush()
+      expect(mocked.create).toHaveBeenCalledTimes(2)
+    },
+  )
+
+  it('does not recover static previews after a genuine worker failure', async () => {
+    const host = await mountPreview()
+    await act(async () => root.render(createElement(SantaFlight, { previewTime: 6 })))
+    host.dataset.status = 'unavailable'
+    await flush()
+    await act(async () => root.render(createElement(SantaFlight, { previewTime: 18 })))
+    expect(host.dataset.status).toBe('unavailable')
+    expect(mocked.create).toHaveBeenCalledOnce()
+    expect(mocked.dispose).not.toHaveBeenCalled()
+  })
+
+  it.each(['hidden', 'offscreen'] as const)(
+    'cancels deferred static recovery when Live is reselected while %s',
+    async (inactive) => {
+      const host = await mountPreview()
+      setPreviewInactive(inactive, true)
+      host.dataset.status = 'retiring'
+      await act(async () => root.render(createElement(SantaFlight, { previewTime: 6 })))
+      await flush()
+      expect(mocked.dispose).not.toHaveBeenCalled()
+      expect(mocked.create).toHaveBeenCalledOnce()
+      await act(async () => root.render(createElement(SantaFlight, { previewTime: null })))
+      setPreviewInactive(inactive, false)
+      host.dataset.status = 'retired'
+      await flush()
+      expect(mocked.dispose).not.toHaveBeenCalled()
+      expect(mocked.create).toHaveBeenCalledOnce()
+      expect(host.dataset.status).toBe('retired')
+    },
+  )
 })

@@ -16,10 +16,11 @@ export function SantaFlight({ previewTime }: SantaFlightProps) {
   const marker = useRef<HTMLDivElement>(null)
   const renderer = useRef<SantaRenderer | null>(null)
   const hostRef = useRef<HTMLDivElement | null>(null)
+  const recoverPreviewRef = useRef<VoidFunction | null>(null)
   const selectedTime = useRef(previewTime)
   const preview = previewTime !== undefined
 
-  // A mode change seeks the existing renderer; it never recreates the WebGL context.
+  // Reuse healthy controllers and recover retired previews only for an explicit static pose.
   useEffect(() => {
     selectedTime.current = previewTime
     const host = hostRef.current
@@ -30,6 +31,7 @@ export function SantaFlight({ previewTime }: SantaFlightProps) {
       ;(model ? field : document.body).append(host)
     }
     renderer.current?.seek(previewTime ?? null)
+    recoverPreviewRef.current?.()
   }, [previewTime])
 
   // Observe the actual section: a fixed portal would otherwise appear permanently onscreen.
@@ -120,6 +122,14 @@ export function SantaFlight({ previewTime }: SantaFlightProps) {
         renderer.current?.setRunning(false)
         return
       }
+      if (
+        preview &&
+        selectedTime.current != null &&
+        (host.dataset.status === 'retiring' || host.dataset.status === 'retired')
+      ) {
+        renderer.current?.dispose()
+        renderer.current = null
+      }
       if (renderer.current) {
         if (!preview && winterPerformance.status === 'blocked') renderer.current.retire()
         renderer.current.setRunning(true)
@@ -169,6 +179,21 @@ export function SantaFlight({ previewTime }: SantaFlightProps) {
       if (!preview) winterPerformance.resetSamples()
     }
 
+    /** Recover either ordering of a static selection and the worker's retirement notification. */
+    function recoverPreview(): void {
+      if (
+        !active ||
+        !preview ||
+        selectedTime.current == null ||
+        (host.dataset.status !== 'retiring' && host.dataset.status !== 'retired')
+      )
+        return
+      reconcile()
+    }
+
+    recoverPreviewRef.current = recoverPreview
+    const statusObserver = preview ? new MutationObserver(recoverPreview) : null
+    statusObserver?.observe(host, { attributes: true, attributeFilter: ['data-status'] })
     const unsubscribe = preview ? null : winterPerformance.subscribe(reconcile)
     const intersection = new IntersectionObserver(([entry]) => {
       intersects = entry?.isIntersecting ?? false
@@ -185,6 +210,8 @@ export function SantaFlight({ previewTime }: SantaFlightProps) {
 
     return () => {
       active = false
+      recoverPreviewRef.current = null
+      statusObserver?.disconnect()
       sampling = false
       if (mainFrame !== null) cancelAnimationFrame(mainFrame)
       unsubscribe?.()
