@@ -12,8 +12,9 @@
   border: 1px solid var(--g-color-line-brand);
   border-radius: 0.75rem;
   transition:
-    color 0.25s ease-in-out,
-    background-color 0.25s ease-in-out,
+    color 300ms ease-in-out,
+    background-color 300ms ease-in-out,
+    border-color 300ms ease-in-out,
     transform 0.25s ease-in-out;
 }
 
@@ -26,4 +27,10 @@
 .link:focus-visible {
   outline: 2px solid var(--g-color-line-brand);
   outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .link {
+    transition-duration: 0s;
+  }
 }

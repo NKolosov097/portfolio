@@ -13,10 +13,11 @@ import { Aside } from '@/layout/Aside/Aside'
 import { Header } from '@/layout/Header/Header'
 import { Main } from '@/layout/Main/Main'
 import { Footer } from '@/layout/Footer/Footer'
+import { WinterGarland } from '@/layout/WinterGarland/WinterGarland'
 
 import { SkipToNavigationLink } from '@/components/SkipToNavigationLink/SkipToNavigationLink'
 import { LANG_COOKIE_KEY, resolveRequestLanguage } from '@/helpers/language'
-import { APPEARANCE_COOKIE_KEY, resolveRequestAppearance } from '@/constants/theme.constants'
+import { APPEARANCE_BOOTSTRAP_SCRIPT, EAppearance } from '@/constants/theme.constants'
 
 import {
   AUTHOR_NAME,
@@ -83,7 +84,7 @@ export const viewport: Viewport = {
   viewportFit: 'auto',
 }
 
-/** Server root shell that resolves request-scoped language/appearance and renders the app providers and layout chrome. */
+/** Server root shell that resolves language and leaves the visitor's local calendar to the browser. */
 export default async function RootLayout({ children }: PropsWithChildren) {
   const [cookieStore, headerList] = await Promise.all([cookies(), headers()])
 
@@ -92,11 +93,17 @@ export default async function RootLayout({ children }: PropsWithChildren) {
     cookieStore.get(LANG_COOKIE_KEY)?.value,
     headerList.get('accept-language'),
   )
-  const initialAppearance = resolveRequestAppearance(cookieStore.get(APPEARANCE_COOKIE_KEY)?.value)
 
   return (
-    <html lang={initialLanguage} data-appearance={initialAppearance} suppressHydrationWarning>
+    <html lang={initialLanguage} data-appearance={EAppearance.original} suppressHydrationWarning>
+      <head>
+        <script
+          id="appearance-bootstrap"
+          dangerouslySetInnerHTML={{ __html: APPEARANCE_BOOTSTRAP_SCRIPT }}
+        />
+      </head>
       <body className={rootClassName} suppressHydrationWarning>
+        <WinterGarland />
         <script
           id="structured-data"
           type="application/ld+json"
@@ -105,7 +112,7 @@ export default async function RootLayout({ children }: PropsWithChildren) {
             __html: JSON.stringify(STRUCTURED_DATA).replace(/</g, '\\u003c'),
           }}
         />
-        <Providers initialLanguage={initialLanguage} initialAppearance={initialAppearance}>
+        <Providers initialLanguage={initialLanguage}>
           <SkipToNavigationLink />
           <Header />
           <Aside />

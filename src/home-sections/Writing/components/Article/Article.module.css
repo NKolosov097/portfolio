@@ -16,8 +16,8 @@
   padding: 1.25rem;
   color: inherit;
   text-decoration: none;
-  background: #111;
-  border: 1px solid rgb(255 255 255 / 15%);
+  background: var(--card-surface-color);
+  border: 1px solid var(--card-border-color);
   border-radius: 1rem;
   transition:
     transform 0.2s ease-out,
@@ -27,10 +27,9 @@
 
 .card:hover,
 .card:focus-visible {
-  border-color: rgb(255 255 255 / 40%);
+  border-color: var(--card-border-hover-color);
   transform: translateY(-4px);
   box-shadow: 0 16px 34px -24px rgb(0 0 0 / 80%);
-  outline: none;
 }
 
 .source {
@@ -39,6 +38,7 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--g-color-line-brand);
+  transition: color 300ms ease-in-out;
 }
 
 .title {
@@ -57,5 +57,11 @@
   .card:hover,
   .card:focus-visible {
     transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .source {
+    transition-duration: 0s;
   }
 }

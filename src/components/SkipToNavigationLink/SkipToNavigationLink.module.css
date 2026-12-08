@@ -11,8 +11,15 @@
 
   /* moved off-screen until it receives keyboard focus */
   transform: translateY(-150%);
+  transition: color 300ms ease-in-out;
 }
 
 .link:focus {
   transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .link {
+    transition-duration: 0s;
+  }
 }

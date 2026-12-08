@@ -38,7 +38,9 @@ describe('isSparkleWorkerMessage', () => {
   })
 
   it('accepts a tier report', () => {
-    expect(isSparkleWorkerMessage({ type: 'tier', tier: ESparkleTier.low })).toBe(true)
+    expect(isSparkleWorkerMessage({ type: 'tier', tier: ESparkleTier.low, generation: 0 })).toBe(
+      true,
+    )
   })
 
   it('rejects a tier report carrying an unknown tier', () => {
@@ -50,5 +52,42 @@ describe('isSparkleWorkerMessage', () => {
     expect(isSparkleWorkerMessage('ready')).toBe(false)
     expect(isSparkleWorkerMessage({ kind: 'ready' })).toBe(false)
     expect(isSparkleWorkerMessage({ type: 'exploded' })).toBe(false)
+  })
+
+  it('accepts initialized and bounded performance windows including zero work', () => {
+    expect(isSparkleWorkerMessage({ type: 'initialized' })).toBe(true)
+    expect(
+      isSparkleWorkerMessage({
+        type: 'performance',
+        generation: 2,
+        sample: { tier: ESparkleTier.high, frameMs: 16, workMs: 0 },
+      }),
+    ).toBe(true)
+  })
+
+  it('rejects invalid activity generations and nonfinite or negative report values', () => {
+    const sample = { tier: ESparkleTier.high, frameMs: 16, workMs: 0 }
+    for (const generation of [undefined, -1, 0.1, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(isSparkleWorkerMessage({ type: 'tier', tier: ESparkleTier.low, generation })).toBe(
+        false,
+      )
+      expect(isSparkleWorkerMessage({ type: 'performance', sample, generation })).toBe(false)
+    }
+    for (const value of [Number.NaN, Infinity, -1]) {
+      expect(
+        isSparkleWorkerMessage({
+          type: 'performance',
+          generation: 0,
+          sample: { ...sample, frameMs: value },
+        }),
+      ).toBe(false)
+      expect(
+        isSparkleWorkerMessage({
+          type: 'performance',
+          generation: 0,
+          sample: { ...sample, workMs: value },
+        }),
+      ).toBe(false)
+    }
   })
 })

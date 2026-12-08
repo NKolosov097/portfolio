@@ -8,9 +8,25 @@
   text-align: start;
 }
 
+.snowman {
+  flex: none;
+  align-self: flex-end;
+  width: 175px;
+  max-width: 100%;
+  height: 150px;
+  margin-top: 24px;
+}
+
 @media screen and (width <= 1024px) {
   .section {
     justify-content: center;
     align-items: center;
+  }
+}
+
+@media screen and (width <= 600px) {
+  .snowman {
+    width: 133px;
+    height: 114px;
   }
 }

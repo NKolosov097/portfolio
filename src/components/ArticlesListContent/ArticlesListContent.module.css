@@ -10,6 +10,7 @@
   margin-bottom: 1.5rem;
   font-size: 0.9rem;
   color: var(--g-color-line-brand);
+  transition: color 300ms ease-in-out;
 }
 
 .header {
@@ -28,4 +29,10 @@
   width: 100%;
   padding: 0;
   list-style: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .backLink {
+    transition-duration: 0s;
+  }
 }

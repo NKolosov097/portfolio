@@ -1,3 +1,16 @@
+/* Keep glow geometry animated while its color follows the appearance transition. */
+@property --doom-glow-blur {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 24px;
+}
+
+@property --doom-glow-spread {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: -4px;
+}
+
 .frame {
   width: 100%;
   max-width: 30rem;
@@ -19,6 +32,7 @@
     0 0 0 1px rgb(255 255 255 / 4%),
     0 24px 48px -28px rgb(0 0 0 / 80%),
     0 0 60px -20px var(--g-color-line-brand);
+  transition: box-shadow 300ms ease-in-out;
 }
 
 .screenFullscreen {
@@ -91,6 +105,8 @@ main:has(.screenViewport) {
 }
 
 .playButton {
+  --appearance-accent: var(--g-color-line-brand);
+
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -104,13 +120,16 @@ main:has(.screenViewport) {
   cursor: pointer;
   background: linear-gradient(
     135deg,
-    var(--g-color-line-brand),
-    color-mix(in srgb, var(--g-color-line-brand) 70%, white)
+    var(--appearance-accent),
+    color-mix(in srgb, var(--appearance-accent) 70%, white)
   );
   border: none;
   border-radius: 3rem;
-  box-shadow: 0 0 24px -4px var(--g-color-line-brand);
+  box-shadow: 0 0 var(--doom-glow-blur) var(--doom-glow-spread) var(--appearance-accent);
   animation: doom-play-glow 2.4s ease-in-out infinite;
+  transition:
+    color 300ms ease-in-out,
+    --appearance-accent 300ms ease-in-out;
 }
 
 .playButton::after {
@@ -125,12 +144,14 @@ main:has(.screenViewport) {
 }
 
 .playButton:hover {
+  --doom-glow-blur: 32px;
+  --doom-glow-spread: -2px;
+
   transform: translateY(-2px) scale(1.03);
-  box-shadow: 0 0 32px -2px var(--g-color-line-brand);
 }
 
 .playButton:focus-visible {
-  outline: 2px solid #fff;
+  outline: 2px solid var(--g-color-line-focus);
   outline-offset: 3px;
 }
 
@@ -158,8 +179,9 @@ main:has(.screenViewport) {
   border: 1px solid var(--g-color-line-brand);
   border-radius: 0.75rem;
   transition:
-    color 0.25s ease-in-out,
-    background-color 0.25s ease-in-out;
+    color 300ms ease-in-out,
+    background-color 300ms ease-in-out,
+    border-color 300ms ease-in-out;
 }
 
 .retryButton:hover {
@@ -195,7 +217,7 @@ main:has(.screenViewport) {
 }
 
 .hudButton:focus-visible {
-  outline: 2px solid #fff;
+  outline: 2px solid var(--g-color-line-focus);
   outline-offset: 2px;
 }
 
@@ -214,11 +236,13 @@ main:has(.screenViewport) {
 @keyframes doom-play-glow {
   0%,
   100% {
-    box-shadow: 0 0 22px -4px var(--g-color-line-brand);
+    --doom-glow-blur: 22px;
+    --doom-glow-spread: -4px;
   }
 
   50% {
-    box-shadow: 0 0 34px 2px var(--g-color-line-brand);
+    --doom-glow-blur: 34px;
+    --doom-glow-spread: 2px;
   }
 }
 
@@ -244,5 +268,18 @@ main:has(.screenViewport) {
   .screen:not(.screenFullscreen) {
     max-width: 100%;
     border-radius: 0.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .playButton,
+  .retryButton {
+    transition-duration: 0s;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen {
+    transition-duration: 0s;
   }
 }

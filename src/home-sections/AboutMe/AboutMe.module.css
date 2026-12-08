@@ -45,11 +45,14 @@
   background: var(--g-card-background-color);
   transition:
     transform 0.4s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+    box-shadow 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 300ms ease-in-out;
 }
 
 /* Static hairline border, brighter along the top edge to read as light falling from above. */
 .advantage::before {
+  --appearance-accent: var(--g-color-line-brand);
+
   content: '';
   position: absolute;
   inset: 0;
@@ -61,7 +64,9 @@
     linear-gradient(#fff 0 0) content-box,
     linear-gradient(#fff 0 0);
   mask-composite: exclude;
-  transition: background 0.4s ease;
+
+  /* Interpolate the color directly; a background track caches gradient colors in WebKit. */
+  transition: --appearance-accent 300ms ease-in-out;
   pointer-events: none;
 }
 
@@ -88,7 +93,7 @@
 .advantage:hover::before {
   background: linear-gradient(
     180deg,
-    var(--g-color-line-brand),
+    var(--appearance-accent),
     rgb(255 255 255 / 22%) 18%,
     rgb(255 255 255 / 4%) 50%
   );
@@ -188,6 +193,7 @@
 
 .accent {
   color: var(--g-color-line-brand);
+  transition: color 300ms ease-in-out;
 }
 
 .contentContactContainer {
@@ -235,6 +241,7 @@
 
 .copyBtn span {
   color: var(--g-color-line-brand);
+  transition: color 300ms ease-in-out;
 }
 
 @media screen and (width <= 1024px) {
@@ -251,5 +258,19 @@
 
   .contentContactContainer {
     grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .advantage,
+  .accent,
+  .copyBtn span {
+    transition-duration: 0s;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .advantage::before {
+    transition-duration: 0s;
   }
 }
