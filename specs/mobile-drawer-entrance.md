@@ -30,3 +30,7 @@ With only the delayed frost mount, cold profiles still spent hundreds of millise
 - In three prepared openings at 390 × 844, Chromium sampled the panel's first frame 27–32 ms after the click under ordinary emulation. With fourfold CPU throttling the first visibly moving sample ranged from 284–410 ms, compared with 364–455 ms in the baseline sample. The baseline drew frost during all three slides. The final build drew frost after all three had settled. These browser samples are timing observations from this machine.
 
 The mobile opacity reveal supersedes the mobile growth animation in [the previous entrance specification](./aside-entrance-motion.md). Physical handset timing remains unmeasured.
+
+## CI follow-up for the winter gesture
+
+The tablet WebKit run observed the stowed endpoint when the live reduced-motion test expected the hat to be moving. Before changing appearance again, the test must wait for the browser to deliver the restored motion preference. The gesture sampler must observe the selected mascot entering its gesture, then hold its six native tracks before the next frame. Keep the original endpoint, direction and geometry assertions and the existing CI retry policy.

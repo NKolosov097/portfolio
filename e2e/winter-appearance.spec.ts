@@ -115,15 +115,39 @@ async function toggleAppearance(page: Page) {
 }
 
 /** Toggle and hold the started gesture, which a slow engine could finish before the next check. */
-async function toggleAndHoldGesture(page: Page) {
-  await page.getByTestId('appearance-toggle-switch').evaluate(async (node) => {
-    if (!(node instanceof HTMLElement)) throw new Error('Expected the appearance control.')
-    node.click()
-    // React commits a discrete click in a microtask, which starts the gesture before any frame.
-    await Promise.resolve()
-    for (const animation of document.getAnimations())
-      if (animation.id.startsWith('winter-gesture-')) animation.pause()
-  })
+async function toggleAndHoldGesture(ghost: Locator) {
+  await ghost.evaluate(
+    // Mutation delivery follows the gesture start before the browser advances another frame.
+    (node) =>
+      new Promise<void>((resolve, reject) => {
+        const toggle = document.querySelector<HTMLElement>(
+          '[data-testid="appearance-toggle-switch"]',
+        )
+        if (!toggle) throw new Error('Expected the appearance control.')
+        const expectedState =
+          document.documentElement.dataset.appearance === 'winter' ? 'taking-off' : 'putting-on'
+        // Hold only this ghost once its controller publishes the requested intermediate state.
+        const observer = new MutationObserver(() => {
+          observer.disconnect()
+          const state = node.getAttribute('data-winter-state')
+          if (state !== expectedState) {
+            reject(new Error(`Expected winter gesture ${expectedState}, received ${state}.`))
+            return
+          }
+          const tracks = node
+            .getAnimations({ subtree: true })
+            .filter((animation) => animation.id.startsWith('winter-gesture-'))
+          if (tracks.length !== 6) {
+            reject(new Error('Expected six owned winter gesture tracks.'))
+            return
+          }
+          for (const animation of tracks) animation.pause()
+          resolve()
+        })
+        observer.observe(node, { attributes: true, attributeFilter: ['data-winter-state'] })
+        toggle.click()
+      }),
+  )
 }
 
 /** Read the fixed body layers and preserve an ID on the actual animation objects across toggles. */
@@ -1220,7 +1244,7 @@ test.describe('winter appearance', () => {
     await page.goto('/')
     const ghost = (await revealAside(page)).getByTestId('aside-ghost')
     await seekWinterPose(ghost, 0)
-    await toggleAndHoldGesture(page)
+    await toggleAndHoldGesture(ghost)
     await expect(ghost).toHaveAttribute('data-winter-state', 'taking-off')
     for (const progress of [0, 0.12, 0.2, 0.3, 0.4, 0.48, 0.58, 0.66, 0.8, 0.92, 0.96, 1]) {
       await seekWinterGesture(ghost, progress)
@@ -1243,7 +1267,7 @@ test.describe('winter appearance', () => {
         contentType: 'image/png',
       })
     }
-    await toggleAndHoldGesture(page)
+    await toggleAndHoldGesture(ghost)
     await expect(ghost).toHaveAttribute('data-winter-state', 'putting-on')
     for (const progress of [
       1, 0.98, 0.94, 0.92, 0.9, 0.87, 0.85, 0.82, 0.8, 0.66, 0.48, 0.3, 0.2, 0.12,
@@ -1278,7 +1302,7 @@ test.describe('winter appearance', () => {
     const ghost = (await revealAside(page)).getByTestId('aside-ghost')
     await seekWinterPose(ghost, 0.8)
     const slipped = await winterGeometry(ghost)
-    await toggleAndHoldGesture(page)
+    await toggleAndHoldGesture(ghost)
     await seekWinterGesture(ghost, 0)
     expectSameWinterPose(await winterGeometry(ghost), slipped)
     await seekWinterGesture(ghost, 0.5)
@@ -1288,7 +1312,7 @@ test.describe('winter appearance', () => {
       for (const animation of node.getAnimations({ subtree: true }))
         if (animation.id.startsWith('winter-gesture-')) animation.playbackRate = 0
     })
-    await toggleAndHoldGesture(page)
+    await toggleAndHoldGesture(ghost)
     await seekWinterGesture(ghost, 0.5)
     expectSameWinterPose(await winterGeometry(ghost), held)
     const direction = await ghost.evaluate((node) =>
@@ -1350,7 +1374,7 @@ test.describe('winter appearance', () => {
   }) => {
     await page.goto('/')
     const ghost = (await revealAside(page)).getByTestId('aside-ghost')
-    await toggleAndHoldGesture(page)
+    await toggleAndHoldGesture(ghost)
     await expect(ghost).toHaveAttribute('data-winter-state', 'taking-off')
     await seekWinterGesture(ghost, 0.5)
     await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -1363,13 +1387,28 @@ test.describe('winter appearance', () => {
     await expect(ghost.getByTestId('aside-ghost-winter-hat')).toHaveCSS('opacity', '1')
     await expect(ghost.getByTestId('aside-ghost-winter-hand')).toHaveCSS('opacity', '0')
     expectAlignedWinterClip(await winterGeometry(ghost))
-    await page.emulateMedia({ reducedMotion: 'no-preference' })
-    await waitForPaint(page)
+    // Arm delivery before emulation; the existing wearing endpoint cannot confirm this change.
+    const motionRestored = await page.evaluateHandle(() => ({
+      delivered: new Promise<void>((resolve) => {
+        window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener(
+          'change',
+          // Wait for browser notification rather than merely reading the updated query value.
+          () => resolve(),
+          { once: true },
+        )
+      }),
+    }))
+    try {
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+      await motionRestored.evaluate(({ delivered }) => delivered)
+    } finally {
+      await motionRestored.dispose()
+    }
     await expect(ghost).toHaveAttribute('data-winter-state', 'wearing')
-    await toggleAndHoldGesture(page)
+    await toggleAndHoldGesture(ghost)
     await expect(ghost).toHaveAttribute('data-winter-state', 'taking-off')
     await seekWinterGesture(ghost, 0.8)
-    await toggleAndHoldGesture(page)
+    await toggleAndHoldGesture(ghost)
     await expect(ghost).toHaveAttribute('data-winter-state', 'putting-on')
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await expect(ghost).toHaveAttribute('data-winter-state', 'wearing')
