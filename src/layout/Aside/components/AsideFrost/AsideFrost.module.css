@@ -27,6 +27,12 @@
   mask-image: radial-gradient(circle at calc(100% - 22px) 22px, transparent 24px, black 32px);
 }
 
+/* Fade the mobile drawing as one painted layer without animating its SVG growth mask. */
+.mobile .growth {
+  stroke-width: 40px;
+  transition: none;
+}
+
 :global(html[data-appearance='winter']:not([data-aside-frost='off'])) .inward {
   opacity: 1;
 }
@@ -41,7 +47,7 @@
   }
 
   :global(html[data-appearance='winter']:not([data-aside-frost='off']))
-    .inward:not(.ready)
+    .inward:not(.ready, .mobile)
     .growth {
     stroke-width: 0;
   }

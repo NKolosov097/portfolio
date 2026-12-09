@@ -309,6 +309,17 @@
   max-width: 100%;
 }
 
+.drawer[data-floating-ui-status='open'] .drawerItem {
+  transform: translateX(0);
+}
+
+/* Portals can reach their first styled frame after Gravity has already marked them open. */
+@starting-style {
+  .drawer[data-floating-ui-status='open'] .drawerItem {
+    transform: translateX(-100%);
+  }
+}
+
 .drawerItemContent {
   position: relative;
   width: 100%;
@@ -362,6 +373,16 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* Outrank Gravity's later stylesheet while preserving its instant close transform. */
+  :root .drawer[data-floating-ui-status],
+  :root .drawer[data-floating-ui-status] .drawerItem {
+    transition: none;
+  }
+
+  :root .drawer[data-floating-ui-status='initial'] .drawerItem {
+    transform: none;
+  }
+
   .nav > ul > li::before {
     transition-duration: 0s;
   }

@@ -7,6 +7,14 @@ import { useWinterDate } from './helpers/appearance'
 
 import { APPEARANCE_COOKIE_KEY, EAppearance } from '@/constants/theme.constants'
 
+interface DrawerEntranceSample {
+  slideWithoutFrost: boolean
+  panelAtRest: boolean
+  opacity: number
+  strokeWidth: string
+  growthAnimating: boolean
+}
+
 test.describe('profile drawer on narrow viewports', () => {
   test('replaces the sidebar and opens and closes on demand', async ({ page }) => {
     await page.goto('/')
@@ -21,11 +29,17 @@ test.describe('profile drawer on narrow viewports', () => {
     )
 
     await expect(page.getByTestId('aside-sidebar')).toBeHidden()
-    await expect(page.getByTestId('aside-drawer')).toHaveCount(0)
+    const drawer = page.getByTestId('aside-drawer')
+    // Wait for idle preparation before checking that its hidden portal leaves the page usable.
+    await drawer.waitFor({ state: 'attached' })
+    await expect(drawer).toBeHidden()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.locator('body')).not.toHaveCSS('overflow', 'hidden')
+    await expect(page.locator('body')).not.toHaveCSS('position', 'fixed')
+    await openProfileButton.focus()
+    await expect(openProfileButton).toBeFocused()
 
     await openProfileButton.click()
-
-    const drawer = page.getByTestId('aside-drawer')
 
     await expect(drawer).toBeVisible()
     await expect(drawer.getByTestId('aside-ghost')).toBeVisible()
@@ -47,10 +61,66 @@ test.describe('profile drawer on narrow viewports', () => {
       { name: APPEARANCE_COOKIE_KEY, value: EAppearance.winter, url: new URL('/', baseURL).href },
     ])
     await page.setViewportSize({ width: 390, height: 844 })
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
     await page.goto('/')
 
     const opener = page.getByTestId('header-open-profile')
-    await clickWhenSettled(opener)
+    await expect(opener).toBeVisible()
+    // Capture native lifecycle events and seek the fade so slow runners cannot miss its middle frame.
+    const entrance = await opener.evaluate(
+      // Click only after installing the listener, before the drawer can begin its first transition.
+      (button) =>
+        new Promise<DrawerEntranceSample>((resolve) => {
+          let slideWithoutFrost = false
+          let slide: Animation | undefined
+          // Observe the real panel transform and retain the browser's opacity interpolation.
+          const capture = (event: TransitionEvent) => {
+            const element = event.target
+            if (!(element instanceof Element)) return
+            if (element.matches('.g-drawer__item') && event.propertyName === 'transform') {
+              slideWithoutFrost = !element.querySelector('[data-testid="aside-frost-mobile"]')
+              // Extend the native slide past the library timer to detect premature frost insertion.
+              slide = element.getAnimations()[0]
+              if (slide) slide.playbackRate = 0.35
+            }
+            if (
+              !element.matches('[data-testid="aside-frost-mobile"]') ||
+              event.propertyName !== 'opacity'
+            )
+              return
+            const fade = element.getAnimations().find(
+              // Exclude unrelated animation properties when selecting the frost fade.
+              (animation) =>
+                animation instanceof CSSTransition && animation.transitionProperty === 'opacity',
+            )
+            const growth = element.querySelector('[data-testid="aside-frost-growth"]')
+            if (!fade?.effect || !growth) return
+            const currentTime = fade.currentTime
+            fade.pause()
+            fade.currentTime = Number(fade.effect.getTiming().duration) / 2
+            resolve({
+              slideWithoutFrost,
+              panelAtRest: slide?.playState === 'finished',
+              opacity: Number(getComputedStyle(element).opacity),
+              strokeWidth: getComputedStyle(growth).strokeWidth,
+              growthAnimating: growth.getAnimations().length > 0,
+            })
+            fade.currentTime = currentTime
+            fade.play()
+            document.removeEventListener('transitionrun', capture)
+          }
+          document.addEventListener('transitionrun', capture)
+          if (!(button instanceof HTMLButtonElement))
+            throw new Error('Expected the profile button.')
+          button.click()
+        }),
+    )
+    expect(entrance.slideWithoutFrost).toBe(true)
+    expect(entrance.panelAtRest).toBe(true)
+    expect(entrance.opacity).toBeGreaterThan(0)
+    expect(entrance.opacity).toBeLessThan(1)
+    expect(entrance.strokeWidth).toBe('40px')
+    expect(entrance.growthAnimating).toBe(false)
 
     const drawer = page.getByTestId('aside-drawer')
     const frost = drawer.getByTestId('aside-frost-mobile')
@@ -59,6 +129,7 @@ test.describe('profile drawer on narrow viewports', () => {
     await expect(drawer).toHaveCSS('border-radius', '0px')
     await expect(frost.locator('clipPath rect')).toHaveAttribute('rx', '0')
     await expect(frost).toHaveCSS('opacity', '1')
+    await expect(frost.getByTestId('aside-frost-growth')).toHaveCSS('stroke-width', '40px')
     await expect(frost).toHaveAttribute('aria-hidden', 'true')
     await expect(frost).toHaveAttribute('focusable', 'false')
     await expect(frost).toHaveCSS('pointer-events', 'none')
@@ -177,6 +248,7 @@ test.describe('profile drawer on narrow viewports', () => {
 
       await page.keyboard.press('Enter')
       await expect(drawer).toBeVisible()
+      await expect.poll(() => scrollContent.evaluate((node) => node.scrollTop)).toBe(0)
       await page.keyboard.press('Escape')
       await expect(drawer).toBeHidden()
       await expect(opener).toBeFocused()
