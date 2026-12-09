@@ -1118,11 +1118,14 @@ test.describe('winter appearance', () => {
     await expect(aside.getByTestId('aside-ghost-winter-hand-reveal')).toBeAttached()
     await expect(outline).toHaveAttribute('clip-path', /-winter-outline\)$/)
     await expectHiddenRearHat(ghost)
-    expect(
-      await ghost
-        .getByTestId('aside-ghost-winter-clip')
-        .evaluate((node) => new DOMMatrix(getComputedStyle(node).transform).f),
-    ).toBe(-12)
+    // Wait for the retained clip track's stowed endpoint to reach computed style after reopening.
+    await expect
+      .poll(() =>
+        ghost
+          .getByTestId('aside-ghost-winter-clip')
+          .evaluate((node) => new DOMMatrix(getComputedStyle(node).transform).f),
+      )
+      .toBe(-12)
     if (await closeProfile.isVisible()) await closeProfile.click()
     await toggle.click()
     await revealAside(page)
