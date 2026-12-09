@@ -323,6 +323,8 @@ test.describe('profile drawer on narrow viewports', () => {
 
       await expect(close).toHaveCount(1)
       await expect(close).toHaveAccessibleName(/^(Close profile|Закрыть профиль)$/)
+      // Let the drawer's deferred initial focus finish before checking the tab order.
+      await expect(page.getByRole('dialog')).toBeFocused()
       await close.focus()
       await expect(close).toBeFocused()
       for (const control of controls) {

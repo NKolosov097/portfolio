@@ -584,20 +584,26 @@ test.describe('winter appearance', () => {
 
         for (const appearance of [EAppearance.original, EAppearance.winter]) {
           const sample = await owner.evaluate(async (node, reduce) => {
+            // Identify the owner's native background transition before and after toggling.
+            const isBackgroundTransition = (animation: Animation): animation is CSSTransition =>
+              animation instanceof CSSTransition &&
+              animation.transitionProperty === 'background-color'
             const toggle = document.querySelector<HTMLElement>(
               '[data-testid="appearance-toggle-switch"]',
             )
             if (!toggle) throw new Error('Expected the appearance control.')
+            // A previous owner's toggle may still be transitioning this owner's background.
+            await Promise.all(
+              node
+                .getAnimations()
+                .filter(isBackgroundTransition)
+                .filter((animation) => animation.playState === 'running')
+                .map((animation) => animation.finished),
+            )
             const before = getComputedStyle(node).backgroundColor
             toggle.click()
             getComputedStyle(node).getPropertyValue('background-color')
-            const track = node
-              .getAnimations()
-              .find(
-                (animation): animation is CSSTransition =>
-                  animation instanceof CSSTransition &&
-                  animation.transitionProperty === 'background-color',
-              )
+            const track = node.getAnimations().find(isBackgroundTransition)
             if (!reduce && !track) {
               const style = getComputedStyle(node)
               throw new Error(
