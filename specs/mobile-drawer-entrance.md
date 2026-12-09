@@ -34,3 +34,5 @@ The mobile opacity reveal supersedes the mobile growth animation in [the previou
 ## CI follow-up for the winter gesture
 
 The tablet WebKit run observed the stowed endpoint when the live reduced-motion test expected the hat to be moving. Before changing appearance again, the test must wait for the browser to deliver the restored motion preference. The gesture sampler must observe the selected mascot entering its gesture, then hold its six native tracks before the next frame. Keep the original endpoint, direction and geometry assertions and the existing CI retry policy.
+
+The shared test helper must return a visible mobile drawer after clicking the opener. Idle preparation can create its hidden SVG before the browser starts the visible animation tracks. The three gesture scenarios passed three times each on tablet WebKit and Chromium with retries disabled (18 passes).
