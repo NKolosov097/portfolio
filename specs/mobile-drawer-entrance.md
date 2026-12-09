@@ -36,3 +36,13 @@ The mobile opacity reveal supersedes the mobile growth animation in [the previou
 The tablet WebKit run observed the stowed endpoint when the live reduced-motion test expected the hat to be moving. Before changing appearance again, the test must wait for the browser to deliver the restored motion preference. The gesture sampler must observe the selected mascot entering its gesture, then hold its six native tracks before the next frame. Keep the original endpoint, direction and geometry assertions and the existing CI retry policy.
 
 The shared test helper must return a visible mobile drawer after clicking the opener. Idle preparation can create its hidden SVG before the browser starts the visible animation tracks. The three gesture scenarios passed three times each on tablet WebKit and Chromium with retries disabled (18 passes).
+
+## Mobile frost and dismissal follow-up
+
+On a 390px production page under CPU throttling, Chromium sampled the close state twice with the panel still fully onscreen, then found the portal hidden. Gravity starts its 300ms unmount timer when it receives the close request, independently of the painted transform. The mobile frost also displayed its complete feather geometry throughout the opacity transition.
+
+1. On ordinary dismissal, slide the panel from its current position to the left and fade the veil. Keep the dialog, scroll lock and painted frost available until the actual panel transition finishes. Then release the dialog without replaying the exit. Support the close button, Escape, backdrop and swipe, including dismissal during entry. Preserve reduced motion and release the dialog when switching to desktop.
+2. After the panel settles, reveal the existing mobile feather drawing from the outside edges inward while fading it in over roughly 1.2 seconds. Animate a rectangular clip and opacity on an HTML layer around the static SVG. Keep the close-control cutout, theme controls and desktop artwork. Reduced motion shows the complete decoration immediately.
+3. Check that the browser paints distinct early, intermediate and settled frost frames. Hold the native exit mid-slide beyond the library timeout and verify the panel stays visible at an intermediate position, then completes dismissal and restores focus. Exercise repeat openings, swipe and reduced motion.
+
+Chromium and WebKit screenshots at 390px showed the outermost feathers first, followed by the branches farther inside. At fourfold CPU throttling, Chromium also sampled the closing panel at offsets of -27, -85, -201 and -289px before removal. Closing partway through entry canceled frost insertion. Backdrop dismissal and switching an open drawer to the desktop viewport released the dialog.

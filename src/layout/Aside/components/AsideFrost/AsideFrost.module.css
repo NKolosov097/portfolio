@@ -1,4 +1,5 @@
-.frost {
+.frost,
+.mobile {
   display: block;
   position: absolute;
   inset: 0;
@@ -8,6 +9,9 @@
   overflow: visible;
   pointer-events: none;
   opacity: 0;
+}
+
+.frost {
   transition: opacity 700ms ease-out;
 }
 
@@ -22,13 +26,34 @@
 
 .mobile {
   display: none;
+  clip-path: polygon(
+    evenodd,
+    0 0,
+    100% 0,
+    100% 100%,
+    0 100%,
+    0 0,
+    0 0,
+    0 100%,
+    100% 100%,
+    100% 0,
+    0 0
+  );
+  transition:
+    opacity 1200ms ease-in-out,
+    clip-path 1200ms ease-in-out;
+}
+
+.mobileArtwork {
+  opacity: 1;
+  transition: none;
 
   /* Keep the close control and its focus ring clear without changing the frost drawing. */
   mask-image: radial-gradient(circle at calc(100% - 22px) 22px, transparent 24px, black 32px);
 }
 
-/* Fade the mobile drawing as one painted layer without animating its SVG growth mask. */
-.mobile .growth {
+/* Reveal the painted mobile layer without animating its SVG growth mask. */
+.mobileArtwork .growth {
   stroke-width: 40px;
   transition: none;
 }
@@ -41,13 +66,31 @@
   stroke-width: 40px;
 }
 
+/* Keep the final hole inside the SVG mask's 20-unit perimeter so every feather remains visible. */
+:global(html[data-appearance='winter']:not([data-aside-frost='off'])) .mobile.ready {
+  opacity: 1;
+  clip-path: polygon(
+    evenodd,
+    0 0,
+    100% 0,
+    100% 100%,
+    0 100%,
+    0 0,
+    8% 3%,
+    8% 97%,
+    92% 97%,
+    92% 3%,
+    8% 3%
+  );
+}
+
 @media (prefers-reduced-motion: no-preference) {
   :global(html[data-appearance='winter']:not([data-aside-frost='off'])) .inward:not(.ready) {
     opacity: 0;
   }
 
   :global(html[data-appearance='winter']:not([data-aside-frost='off']))
-    .inward:not(.ready, .mobile)
+    .inward:not(.ready)
     .growth {
     stroke-width: 0;
   }
@@ -58,14 +101,21 @@
     display: none;
   }
 
-  .frost.mobile {
+  .mobile,
+  .frost.mobileArtwork {
     display: block;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .frost,
+  .mobile,
   .growth {
     transition: none;
+  }
+
+  :global(html[data-appearance='winter']:not([data-aside-frost='off'])) .mobile {
+    opacity: 1;
+    clip-path: none;
   }
 }

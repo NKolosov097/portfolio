@@ -18,6 +18,15 @@ import { CircleXmark } from '@gravity-ui/icons'
 import { prefersReducedMotion } from '@/helpers/prefersReducedMotion'
 import { cancelIdle, requestIdle } from '@/helpers/idleCallback'
 
+// Wait only for panel travel, independent of veil and descendant animations.
+const getPanelTransition = (panel: HTMLElement | null) =>
+  panel
+    ?.getAnimations()
+    .find(
+      (animation) =>
+        animation instanceof CSSTransition && animation.transitionProperty === 'transform',
+    )
+
 // Keep drawer controls outside the scrolling profile while preserving their keyboard order.
 export const MobileAside = () => {
   const { t } = useTranslation()
@@ -27,13 +36,67 @@ export const MobileAside = () => {
   const [isLightboxOpen, setIsLightboxOpen] = useState(false)
   const [isFrostMounted, setIsFrostMounted] = useState(false)
   const [isPrepared, setIsPrepared] = useState(false)
+  const [isDismissing, setIsDismissing] = useState(false)
+  const dismissalRef = useRef(false)
   const floatingRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
-  // Share the same dismissal path between the close button, swipe and Drawer controls.
-  const handleCloseDrawer = useCallback(() => {
+  // Unmount the settled modal so Gravity cannot replay its timed exit or retain focus trapping.
+  const releaseDrawer = useCallback(() => {
+    dismissalRef.current = false
+    setIsDismissing(false)
+    setIsFrostMounted(false)
+    setIsPrepared(false)
     setIsOpenDrawer(false)
   }, [setIsOpenDrawer])
+
+  // Share the same dismissal path between the close button, swipe and Drawer controls.
+  const handleCloseDrawer = useCallback(() => {
+    if (!isOpenDrawer || dismissalRef.current) {
+      return
+    }
+
+    dismissalRef.current = true
+    setIsDismissing(true)
+  }, [isOpenDrawer])
+
+  // Keep Gravity open until the browser finishes the native slide, including interrupted entry.
+  useEffect(() => {
+    if (!isDismissing) {
+      return
+    }
+
+    const panel = floatingRef.current
+    let canceled = false
+
+    // Ignore stale completion when the modal was released or replaced during its slide.
+    const finishExit = () => {
+      if (!canceled && dismissalRef.current && panel === floatingRef.current) {
+        releaseDrawer()
+      }
+    }
+
+    // A canceled transition can be replaced or settled by a live motion-preference change.
+    const waitForExit = () => {
+      if (canceled || !dismissalRef.current || panel !== floatingRef.current) {
+        return
+      }
+
+      const transition = getPanelTransition(panel)
+
+      if (transition) {
+        void transition.finished.then(finishExit, waitForExit)
+      } else {
+        finishExit()
+      }
+    }
+
+    waitForExit()
+
+    return () => {
+      canceled = true
+    }
+  }, [isDismissing, releaseDrawer])
 
   // Reset scrolling while visible and retain immediately painted reduced-motion frost through exit.
   const handleTransitionIn = useCallback(() => {
@@ -57,6 +120,7 @@ export const MobileAside = () => {
     const revealFrost = () => {
       if (
         panel.isConnected &&
+        !dismissalRef.current &&
         floatingRef.current === panel &&
         panel.parentElement?.dataset.floatingUiStatus === 'open'
       ) {
@@ -71,12 +135,7 @@ export const MobileAside = () => {
       }
     }
 
-    const transition = panel
-      .getAnimations()
-      .find(
-        (animation) =>
-          animation instanceof CSSTransition && animation.transitionProperty === 'transform',
-      )
+    const transition = getPanelTransition(panel)
 
     if (transition) {
       void transition.finished.then(revealFrost, handleTransitionCanceled)
@@ -85,18 +144,16 @@ export const MobileAside = () => {
     }
   }, [])
 
-  // Keep painted frost through exit, then prepare a fresh reveal for the next opening.
-  const handleTransitionOutComplete = useCallback(() => {
-    setIsFrostMounted(false)
-  }, [])
-
   /** Stable identity so the nested avatar does not re-render on every drawer render. */
   const lightboxContextValue = useMemo<IAsideLightboxContext>(
     () => ({ onLightboxOpenChange: setIsLightboxOpen }),
     [],
   )
 
-  const swipeToCloseRef = useSwipeToClose({ onClose: handleCloseDrawer, isEnabled: isOpenDrawer })
+  const swipeToCloseRef = useSwipeToClose({
+    onClose: handleCloseDrawer,
+    isEnabled: isOpenDrawer && !isDismissing,
+  })
 
   // Prepare the narrow-screen portal away from the first tap and release it on desktop.
   useEffect(() => {
@@ -111,13 +168,17 @@ export const MobileAside = () => {
       }
 
       if (viewport.matches) {
-        idleHandle = requestIdle(() => {
-          idleHandle = undefined
-          setIsPrepared(true)
-        })
+        if (!isOpenDrawer) {
+          idleHandle = requestIdle(() => {
+            idleHandle = undefined
+            setIsPrepared(true)
+          })
+        }
       } else {
         setIsPrepared(false)
-        setIsOpenDrawer(false)
+        if (isOpenDrawer || floatingRef.current) {
+          releaseDrawer()
+        }
         setIsLightboxOpen(false)
       }
     }
@@ -131,7 +192,11 @@ export const MobileAside = () => {
         cancelIdle(idleHandle)
       }
     }
-  }, [setIsOpenDrawer])
+  }, [isOpenDrawer, releaseDrawer])
+
+  if (!isOpenDrawer && !isPrepared) {
+    return null
+  }
 
   return (
     <Drawer
@@ -139,12 +204,11 @@ export const MobileAside = () => {
       onOpenChange={(isOpen) => !isOpen && handleCloseDrawer()}
       onTransitionIn={handleTransitionIn}
       onTransitionInComplete={handleTransitionInComplete}
-      onTransitionOutComplete={handleTransitionOutComplete}
       floatingRef={floatingRef}
       keepMounted={isPrepared}
       size={400}
       disableBodyScrollLock={!isOpenDrawer}
-      className={styles.drawer}
+      className={`${styles.drawer}${isDismissing ? ` ${styles.drawerDismissing}` : ''}`}
       contentClassName={styles.drawerItem}
       disableEscapeKeyDown={isLightboxOpen}
     >
