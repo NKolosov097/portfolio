@@ -116,6 +116,11 @@ async function toggleAppearance(page: Page) {
 
 /** Toggle and hold the started gesture, which a slow engine could finish before the next check. */
 async function toggleAndHoldGesture(ghost: Locator) {
+  await expect(ghost.page().getByTestId('appearance-toggle-switch')).toBeVisible()
+  await expect(ghost).toHaveAttribute(
+    'data-winter-state',
+    /^(wearing|stowed|taking-off|putting-on)$/,
+  )
   await ghost.evaluate(
     // Mutation delivery follows the gesture start before the browser advances another frame.
     (node) =>
