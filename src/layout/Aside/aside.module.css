@@ -313,6 +313,17 @@
   transform: translateX(0);
 }
 
+/* Keep Gravity's modal active while the browser paints the complete dismissal. */
+.drawer.drawerDismissing[data-floating-ui-status] {
+  background-color: transparent;
+  transition: background-color 360ms ease-in-out;
+}
+
+.drawer.drawerDismissing[data-floating-ui-status] .drawerItem {
+  transform: translateX(-100%);
+  transition: transform 360ms ease-in-out;
+}
+
 /* Portals can reach their first styled frame after Gravity has already marked them open. */
 @starting-style {
   .drawer[data-floating-ui-status='open'] .drawerItem {
@@ -375,11 +386,13 @@
 @media (prefers-reduced-motion: reduce) {
   /* Outrank Gravity's later stylesheet while preserving its instant close transform. */
   :root .drawer[data-floating-ui-status],
-  :root .drawer[data-floating-ui-status] .drawerItem {
+  :root .drawer[data-floating-ui-status] .drawerItem,
+  :root .drawer.drawerDismissing[data-floating-ui-status],
+  :root .drawer.drawerDismissing[data-floating-ui-status] .drawerItem {
     transition: none;
   }
 
-  :root .drawer[data-floating-ui-status='initial'] .drawerItem {
+  :root .drawer:not(.drawerDismissing)[data-floating-ui-status='initial'] .drawerItem {
     transform: none;
   }
 

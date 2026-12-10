@@ -20,10 +20,10 @@ export const AsideFrost = ({ isMobile = false }: AsideFrostProps) => {
     return () => cancelAnimationFrame(frame)
   }, [])
 
-  return (
+  const drawing = (
     <svg
-      className={`${styles.frost} ${styles.inward}${isMobile ? ` ${styles.mobile}` : ''}${isReady ? ` ${styles.ready}` : ''}`}
-      data-testid={isMobile ? 'aside-frost-mobile' : 'aside-frost-inward'}
+      className={`${styles.frost} ${isMobile ? styles.mobileArtwork : styles.inward}${isReady ? ` ${styles.ready}` : ''}`}
+      data-testid={isMobile ? undefined : 'aside-frost-inward'}
       viewBox="0 0 270 700"
       preserveAspectRatio="none"
       aria-hidden="true"
@@ -435,5 +435,17 @@ export const AsideFrost = ({ isMobile = false }: AsideFrostProps) => {
         </g>
       </g>
     </svg>
+  )
+
+  return isMobile ? (
+    <div
+      className={`${styles.mobile}${isReady ? ` ${styles.ready}` : ''}`}
+      data-testid="aside-frost-mobile"
+      aria-hidden="true"
+    >
+      {drawing}
+    </div>
+  ) : (
+    drawing
   )
 }
