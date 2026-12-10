@@ -11,6 +11,21 @@ import { APPEARANCE_COOKIE_KEY, EAppearance } from '@/constants/theme.constants'
 /** Frost accent the winter palette drives, which the snow's baked glow is tinted with. */
 const WINTER_BRAND_COLOR = '#8fd3ff'
 
+interface SeasonalTransitionCase {
+  selector: string
+  pseudo: string
+  property: string
+  configured: string
+  hover?: boolean
+  aside?: boolean
+}
+
+interface SeasonalTransitionGroup {
+  name: string
+  needsActionFixture: boolean
+  cases: readonly SeasonalTransitionCase[]
+}
+
 /** Check the snow raster reaches past its section without creating sideways scrolling. */
 async function expectSnowOverflow(canvas: Locator) {
   await expect(async () => {
@@ -668,25 +683,11 @@ test.describe('winter appearance', () => {
     })
   }
 
-  for (const reducedMotion of [false, true]) {
-    test(`transitions seasonal button surfaces and shadows${reducedMotion ? ' with reduced motion' : ' in both directions'}`, async ({
-      page,
-    }) => {
-      await page.emulateMedia({ reducedMotion: reducedMotion ? 'reduce' : 'no-preference' })
-      await page.goto('/')
-      await expect(page.getByTestId('appearance-toggle-switch')).toHaveAttribute(
-        'aria-checked',
-        'true',
-      )
-      await expect(page.locator('#contact button[type="submit"]')).toBeEnabled()
-      await page.evaluate(() => {
-        const action = document.createElement('button')
-        action.id = 'seasonal-action-fixture'
-        action.className = 'g-button g-button_view_action g-button_size_l'
-        action.textContent = 'Seasonal action surface'
-        document.body.append(action)
-      })
-      const cases = [
+  const seasonalTransitionGroups: readonly SeasonalTransitionGroup[] = [
+    {
+      name: 'controls and button surfaces',
+      needsActionFixture: true,
+      cases: [
         {
           selector: '[data-testid="appearance-toggle-switch"] [class*="track"]',
           pseudo: '',
@@ -731,6 +732,12 @@ test.describe('winter appearance', () => {
           configured: 'border-color',
           hover: true,
         },
+      ],
+    },
+    {
+      name: 'decorative shadows and gradient accents',
+      needsActionFixture: false,
+      cases: [
         {
           selector: '[data-testid="doom-screen"]',
           pseudo: '',
@@ -777,146 +784,194 @@ test.describe('winter appearance', () => {
           configured: 'box-shadow',
           aside: true,
         },
-      ]
-      let asideScope: Locator | undefined
-      for (const target of cases) {
-        if (target.aside && !asideScope) asideScope = await revealAside(page)
-        const scope = target.aside && asideScope ? asideScope : page.locator('body')
-        const owner = scope.locator(target.selector).first()
-        // Native scrolling keeps rotating decorations measurable without waiting for stable geometry.
-        await owner.evaluate((node) => node.scrollIntoView({ block: 'center', inline: 'nearest' }))
-        await expect(owner).toBeVisible()
-        if (target.hover) {
-          await owner.hover()
-          // Settle hover entry before measuring appearance colors; keep idle animations intact.
-          await owner.evaluate((node) => {
-            for (const animation of node.getAnimations({ subtree: true }))
-              if (animation instanceof CSSTransition) animation.finish()
+      ],
+    },
+  ]
+
+  for (const group of seasonalTransitionGroups) {
+    for (const reducedMotion of [false, true]) {
+      test(`transitions seasonal button surfaces and shadows: ${group.name}${reducedMotion ? ' with reduced motion' : ' in both directions'}`, async ({
+        page,
+      }) => {
+        await page.emulateMedia({ reducedMotion: reducedMotion ? 'reduce' : 'no-preference' })
+        await page.goto('/')
+        await expect(page.getByTestId('appearance-toggle-switch')).toHaveAttribute(
+          'aria-checked',
+          'true',
+        )
+        if (group.needsActionFixture) {
+          await expect(page.locator('#contact button[type="submit"]')).toBeEnabled()
+          await page.evaluate(() => {
+            const action = document.createElement('button')
+            action.id = 'seasonal-action-fixture'
+            action.className = 'g-button g-button_view_action g-button_size_l'
+            action.textContent = 'Seasonal action surface'
+            document.body.append(action)
           })
         }
-        await waitForPaint(page)
-        let winterValue = ''
-        for (const appearance of [EAppearance.original, EAppearance.winter]) {
-          const sample = await owner.evaluate(
-            async (node, options) => {
-              // Sample the actual owner because Gravity paints button backgrounds and borders on its pseudo-element.
-              const read = () =>
-                getComputedStyle(node, options.pseudo || null).getPropertyValue(options.property)
-              const before = read()
-              const idle = node
-                .getAnimations({ subtree: true })
-                .filter(
-                  (animation) =>
-                    animation instanceof CSSAnimation &&
-                    animation.effect?.getTiming().iterations === Infinity,
-                )
-              for (const animation of idle) {
-                animation.pause()
-                animation.currentTime = 1_000
-              }
-              const toggle = document.querySelector<HTMLElement>(
-                '[data-testid="appearance-toggle-switch"]',
-              )
-              if (!toggle) throw new Error('Expected the appearance control.')
-              toggle.click()
-              await Promise.resolve()
-              read()
-              const track = node
-                .getAnimations({ subtree: true })
-                .find(
-                  (animation): animation is CSSTransition =>
-                    animation instanceof CSSTransition &&
-                    animation.transitionProperty === options.property,
-                )
-              if (!options.reduce && !track)
-                throw new Error(
-                  `Expected ${options.property} transition on ${node.className}${options.pseudo}.`,
-                )
-              track?.pause()
-              await track?.ready
-              if (track) track.currentTime = 0
-              const start = options.reduce ? before : read()
-              if (track) track.currentTime = 150
-              const middle = read()
-              const middleStyle = getComputedStyle(node, options.pseudo || null)
-              const middleGradient = middleStyle.backgroundImage
-              const middleShadow = middleStyle.boxShadow
-              if (track) track.currentTime = 300
-              const end = read()
-              const style = getComputedStyle(node, options.pseudo || null)
-              const properties = style.transitionProperty
-                .split(',')
-                .map((property) => property.trim())
-              const durations = style.transitionDuration
-                .split(',')
-                .map((duration) => duration.trim())
-              const timing = track?.effect?.getTiming()
-              const result = {
-                before,
-                start,
-                middle,
-                end,
-                middleGradient,
-                middleShadow,
-                endGradient: style.backgroundImage,
-                endShadow: style.boxShadow,
-                configuredDuration:
-                  durations[properties.indexOf(options.configured) % durations.length],
-                duration: timing?.duration,
-                easing: timing?.easing,
-                sameIdle: idle.every((animation) =>
-                  node.getAnimations({ subtree: true }).includes(animation),
-                ),
-              }
-              track?.finish()
-              return result
-            },
-            { ...target, reduce: reducedMotion },
+        let asideScope: Locator | undefined
+        for (const target of group.cases) {
+          if (target.aside && !asideScope) asideScope = await revealAside(page)
+          const scope = target.aside && asideScope ? asideScope : page.locator('body')
+          const owner = scope.locator(target.selector).first()
+          // Native scrolling keeps rotating decorations measurable without waiting for stable geometry.
+          await owner.evaluate((node) =>
+            node.scrollIntoView({ block: 'center', inline: 'nearest' }),
           )
-          await expect(page.locator('html')).toHaveAttribute('data-appearance', appearance)
-          expect(sample.end).not.toBe(sample.start)
-          expect(sample.sameIdle).toBe(true)
-          if (appearance === EAppearance.original) winterValue = sample.before
-          if (reducedMotion) {
-            expect(sample.configuredDuration).toBe('0s')
-            expect(sample.middle).toBe(sample.end)
-          } else {
-            expect(sample.configuredDuration).toBe('0.3s')
-            expect(
-              Number(sample.duration),
-              `${target.selector} ${target.property} ${appearance}`,
-            ).toBeCloseTo(300, 0)
-            expect(sample.easing).toBe('ease-in-out')
-            expect(
-              sample.middle,
-              `${target.selector} ${target.property} ${appearance} midpoint/start`,
-            ).not.toBe(sample.start)
-            expect(
-              sample.middle,
-              `${target.selector} ${target.property} ${appearance} midpoint/end`,
-            ).not.toBe(sample.end)
-            if (target.property === '--appearance-accent') {
-              expect(sample.middleGradient).not.toBe(sample.endGradient)
-              if (!target.pseudo) expect(sample.middleShadow).not.toBe(sample.endShadow)
+          await expect(owner).toBeVisible()
+          if (target.hover) {
+            await owner.hover()
+            // Settle hover entry before measuring appearance colors; keep idle animations intact.
+            await owner.evaluate((node) => {
+              for (const animation of node.getAnimations({ subtree: true }))
+                if (animation instanceof CSSTransition) animation.finish()
+            })
+          }
+          await waitForPaint(page)
+          let winterValue = ''
+          for (const appearance of [EAppearance.original, EAppearance.winter]) {
+            const sample = await owner.evaluate(
+              async (node, options) => {
+                // Sample the actual owner because Gravity paints button backgrounds and borders on its pseudo-element.
+                const read = () =>
+                  getComputedStyle(node, options.pseudo || null).getPropertyValue(options.property)
+                // Commit completed hover and appearance tracks before measuring a fresh transition.
+                const stale = document
+                  .getAnimations()
+                  .filter((animation) => animation instanceof CSSTransition)
+                for (const animation of stale) animation.finish()
+                await Promise.all(stale.map((animation) => animation.finished))
+                const idle = node
+                  .getAnimations({ subtree: true })
+                  .filter(
+                    (animation) =>
+                      animation instanceof CSSAnimation &&
+                      animation.effect?.getTiming().iterations === Infinity,
+                  )
+                for (const animation of idle) {
+                  animation.pause()
+                  animation.currentTime = 1_000
+                }
+                const before = read()
+                const previous = new Set(node.getAnimations({ subtree: true }))
+                const toggle = document.querySelector<HTMLElement>(
+                  '[data-testid="appearance-toggle-switch"]',
+                )
+                if (!toggle) throw new Error('Expected the appearance control.')
+                toggle.click()
+                // Switch colors follow React's checked-state commit rather than the root dataset.
+                if (toggle.getAttribute('aria-checked') !== options.expectedChecked) {
+                  // Observe the actual commit without advancing a frame before capturing the native track.
+                  await new Promise<void>((resolve) => {
+                    // Disconnect as soon as the requested switch state is committed.
+                    const observer = new MutationObserver(() => {
+                      if (toggle.getAttribute('aria-checked') !== options.expectedChecked) return
+                      observer.disconnect()
+                      resolve()
+                    })
+                    observer.observe(toggle, {
+                      attributes: true,
+                      attributeFilter: ['aria-checked'],
+                    })
+                  })
+                }
+                read()
+                const track = node.getAnimations({ subtree: true }).find(
+                  // Descendant and stale tracks cannot drive the requested owner's computed style.
+                  (animation): animation is CSSTransition => {
+                    const effect = animation.effect as KeyframeEffect | null
+                    return (
+                      animation instanceof CSSTransition &&
+                      !previous.has(animation) &&
+                      animation.transitionProperty === options.property &&
+                      effect?.target === node &&
+                      (effect.pseudoElement || '') === options.pseudo
+                    )
+                  },
+                )
+                if (!options.reduce && !track)
+                  throw new Error(
+                    `Expected ${options.property} transition on ${node.className}${options.pseudo}.`,
+                  )
+                track?.pause()
+                if (track) track.currentTime = 0
+                await track?.ready
+                const start = options.reduce ? before : read()
+                if (track) track.currentTime = 150
+                const middle = read()
+                const middleStyle = getComputedStyle(node, options.pseudo || null)
+                const middleGradient = middleStyle.backgroundImage
+                const middleShadow = middleStyle.boxShadow
+                if (track) track.currentTime = 300
+                const end = read()
+                const style = getComputedStyle(node, options.pseudo || null)
+                const properties = style.transitionProperty
+                  .split(',')
+                  .map((property) => property.trim())
+                const durations = style.transitionDuration
+                  .split(',')
+                  .map((duration) => duration.trim())
+                const timing = track?.effect?.getTiming()
+                const result = {
+                  before,
+                  start,
+                  middle,
+                  end,
+                  middleGradient,
+                  middleShadow,
+                  endGradient: style.backgroundImage,
+                  endShadow: style.boxShadow,
+                  configuredDuration:
+                    durations[properties.indexOf(options.configured) % durations.length],
+                  duration: timing?.duration,
+                  easing: timing?.easing,
+                  sameIdle: idle.every((animation) =>
+                    node.getAnimations({ subtree: true }).includes(animation),
+                  ),
+                }
+                track?.finish()
+                return result
+              },
+              {
+                ...target,
+                reduce: reducedMotion,
+                expectedChecked: appearance === EAppearance.winter ? 'true' : 'false',
+              },
+            )
+            await expect(page.locator('html')).toHaveAttribute('data-appearance', appearance)
+            const context = `${target.selector}${target.pseudo} ${target.property} ${appearance} reducedMotion=${reducedMotion}`
+            expect(sample.end, `${context} start=${sample.start} end=${sample.end}`).not.toBe(
+              sample.start,
+            )
+            expect(sample.sameIdle, context).toBe(true)
+            if (appearance === EAppearance.original) winterValue = sample.before
+            if (reducedMotion) {
+              expect(sample.configuredDuration, context).toBe('0s')
+              expect(sample.middle, context).toBe(sample.end)
+            } else {
+              expect(sample.configuredDuration, context).toBe('0.3s')
+              expect(Number(sample.duration), context).toBeCloseTo(300, 0)
+              expect(sample.easing, context).toBe('ease-in-out')
+              expect(sample.middle, `${context} midpoint/start`).not.toBe(sample.start)
+              expect(sample.middle, `${context} midpoint/end`).not.toBe(sample.end)
+              if (target.property === '--appearance-accent') {
+                expect(sample.middleGradient, context).not.toBe(sample.endGradient)
+                if (!target.pseudo) expect(sample.middleShadow, context).not.toBe(sample.endShadow)
+              }
+            }
+            if (appearance === EAppearance.winter) {
+              await waitForPaint(page)
+              const settledValue = await owner.evaluate(
+                (node, options) =>
+                  getComputedStyle(node, options.pseudo || null).getPropertyValue(options.property),
+                target,
+              )
+              expect(settledValue, context).toBe(winterValue)
             }
           }
-          // Settle every appearance track so the next property cannot inherit a shortened reversal.
-          await page.evaluate(() => {
-            for (const animation of document.getAnimations())
-              if (animation instanceof CSSTransition) animation.finish()
-          })
-          await waitForPaint(page)
-          if (appearance === EAppearance.winter) {
-            const settledValue = await owner.evaluate(
-              (node, options) =>
-                getComputedStyle(node, options.pseudo || null).getPropertyValue(options.property),
-              target,
-            )
-            expect(settledValue).toBe(winterValue)
-          }
         }
-      }
-    })
+      })
+    }
   }
 
   test('defaults to winter and snows behind the hero', async ({ page }) => {
